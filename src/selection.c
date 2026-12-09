@@ -1,0 +1,119 @@
+#include <stdlib.h>
+#include "selection.h"
+
+#define SEL_INITIAL_CAPACITY 16
+
+void SelInit(Selection *sel)
+{
+    sel->ids      = NULL;
+    sel->count    = 0;
+    sel->capacity = 0;
+}
+
+void SelFree(Selection *sel)
+{
+    free(sel->ids);
+    SelInit(sel);
+}
+
+void SelClear(Selection *sel)
+{
+    sel->count = 0;
+}
+
+bool SelContains(const Selection *sel, int id)
+{
+    for (int i = 0; i < sel->count; i++)
+        if (sel->ids[i] == id) return true;
+    return false;
+}
+
+void SelAdd(Selection *sel, int id)
+{
+    if (SelContains(sel, id)) return;
+
+    if (sel->count == sel->capacity) {
+        int  newCapacity = (sel->capacity == 0) ? SEL_INITIAL_CAPACITY : sel->capacity * 2;
+        int *grown = realloc(sel->ids, (size_t)newCapacity * sizeof *grown);
+        if (grown == NULL) return;
+        sel->ids      = grown;
+        sel->capacity = newCapacity;
+    }
+    sel->ids[sel->count++] = id;
+}
+
+void SelRemove(Selection *sel, int id)
+{
+    for (int i = 0; i < sel->count; i++) {
+        if (sel->ids[i] == id) {
+            sel->ids[i] = sel->ids[--sel->count];   // el orden no importa
+            return;
+        }
+    }
+}
+
+void SelToggle(Selection *sel, int id)
+{
+    if (SelContains(sel, id)) SelRemove(sel, id);
+    else                      SelAdd(sel, id);
+}
+
+void SelSetSingle(Selection *sel, int id)
+{
+    SelClear(sel);
+    SelAdd(sel, id);
+}
+
+void SelSelectAll(Selection *sel, const Document *doc)
+{
+    SelClear(sel);
+    for (int i = 0; i < doc->count; i++) SelAdd(sel, doc->shapes[i].id);
+}
+
+void SelPrune(Selection *sel, const Document *doc)
+{
+    for (int i = sel->count - 1; i >= 0; i--)
+        if (DocFindById(doc, sel->ids[i]) < 0) sel->ids[i] = sel->ids[--sel->count];
+}
+
+bool SelBounds(const Selection *sel, const Document *doc, Rectangle *out)
+{
+    bool  found = false;
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+
+    for (int i = 0; i < sel->count; i++) {
+        int index = DocFindById(doc, sel->ids[i]);
+        if (index < 0) continue;
+
+        Rectangle b = doc->shapes[index].bounds;
+        if (!found) {
+            x0 = b.x; y0 = b.y; x1 = b.x + b.width; y1 = b.y + b.height;
+            found = true;
+        } else {
+            if (b.x < x0)              x0 = b.x;
+            if (b.y < y0)              y0 = b.y;
+            if (b.x + b.width  > x1)   x1 = b.x + b.width;
+            if (b.y + b.height > y1)   y1 = b.y + b.height;
+        }
+    }
+
+    if (found) *out = (Rectangle){ x0, y0, x1 - x0, y1 - y0 };
+    return found;
+}
+
+void SelMove(const Selection *sel, Document *doc, Vector2 delta)
+{
+    for (int i = 0; i < sel->count; i++) {
+        int index = DocFindById(doc, sel->ids[i]);
+        if (index < 0) continue;
+        doc->shapes[index].bounds.x += delta.x;
+        doc->shapes[index].bounds.y += delta.y;
+    }
+}
+
+void SelDelete(Selection *sel, Document *doc)
+{
+    for (int i = 0; i < sel->count; i++)
+        DocRemoveShapeAt(doc, DocFindById(doc, sel->ids[i]));
+    SelClear(sel);
+}

@@ -11,6 +11,8 @@
 #include "document.h"
 #include "palette.h"
 #include "placement.h"
+#include "selection.h"
+#include "selectiontool.h"
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -42,6 +44,11 @@ int main(void)
     Placement placement;
     PlacementInit(&placement);
 
+    Selection     selection;
+    SelectionTool selectTool;
+    SelInit(&selection);
+    SelectionToolInit(&selectTool);
+
     // Campo para escribir el porcentaje de zoom (máx. 3 cifras, solo números)
     TextInput zoomInput = { 0 };
     zoomInput.maxLength  = 3;
@@ -72,8 +79,15 @@ int main(void)
         if (!typing && !ctrl && IsKeyPressed(KEY_H)) { tool = TOOL_HAND;   PlacementCancel(&placement); }
         if (!typing && !ctrl && IsKeyPressed(KEY_C)) { tool = TOOL_SELECT; PlacementCancel(&placement); }
 
-        // Esc: cancela la colocación en curso
-        if (!typing && IsKeyPressed(KEY_ESCAPE)) PlacementCancel(&placement);
+        // Esc: cancela la colocación en curso o, si no hay ninguna, quita la selección
+        if (!typing && IsKeyPressed(KEY_ESCAPE)) {
+            if (PlacementIsActive(&placement)) PlacementCancel(&placement);
+            else                               SelClear(&selection);
+        }
+
+        // Supr: borrar los seleccionados  ·  Ctrl+A: seleccionar todo
+        if (!typing && IsKeyPressed(KEY_DELETE)) SelDelete(&selection, &doc);
+        if (!typing && ctrl && IsKeyPressed(KEY_A)) SelSelectAll(&selection, &doc);
 
         // Ctrl+0: ajustar la hoja a la ventana
         if (ctrl && (IsKeyPressed(KEY_ZERO) || IsKeyPressed(KEY_KP_0)))
@@ -95,9 +109,15 @@ int main(void)
             }
         }
 
-        // Colocar símbolos desde el panel (al elegir uno se vuelve a la herramienta cursor)
-        PlacementUpdate(&placement, L.leftPanel, L.canvas, &view, &doc);
+        // Colocar símbolos desde el panel (al elegir uno se vuelve a la herramienta cursor).
+        // El símbolo recién colocado queda seleccionado
+        bool placed = PlacementUpdate(&placement, L.leftPanel, L.canvas, &view, &doc);
+        if (placed) SelSetSingle(&selection, doc.shapes[doc.count - 1].id);
         if (PlacementIsActive(&placement)) tool = TOOL_SELECT;
+
+        // Seleccionar y mover (solo con el cursor y si no se está colocando nada)
+        if (!placed && !PlacementIsActive(&placement) && tool == TOOL_SELECT)
+            SelectionToolUpdate(&selectTool, &selection, &doc, L.canvas, &view);
 
         // Lienzo: rueda, touchpad y arrastre
         CanvasViewUpdate(&view, L.canvas, pageSize, tool);
@@ -105,7 +125,8 @@ int main(void)
         // Cursor del ratón según lo que se esté haciendo
         bool overCanvas = CheckCollisionPointRec(mouse, L.canvas);
         int  cursor     = MOUSE_CURSOR_DEFAULT;
-        if (view.panning || (tool == TOOL_HAND && overCanvas)) cursor = MOUSE_CURSOR_RESIZE_ALL;
+        if (view.panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
+        else if (SelectionToolIsMoving(&selectTool))            cursor = MOUSE_CURSOR_RESIZE_ALL;
         else if (PlacementIsActive(&placement) && overCanvas)  cursor = MOUSE_CURSOR_CROSSHAIR;
         SetCursorIfChanged(cursor);
 
@@ -114,6 +135,11 @@ int main(void)
         if (PlacementIsActive(&placement))
             snprintf(status, sizeof status, "Colocando: %s  ·  clic en la hoja (Esc para cancelar)",
                      PlacementTypeName(&placement));
+        else if (selection.count == 1)
+            snprintf(status, sizeof status, "1 símbolo seleccionado  ·  Supr para borrar");
+        else if (selection.count > 1)
+            snprintf(status, sizeof status, "%d símbolos seleccionados  ·  Supr para borrar",
+                     selection.count);
         else
             snprintf(status, sizeof status, "Herramienta: %s",
                      (tool == TOOL_HAND) ? "Mano (H)" : "Cursor (C)");
@@ -126,11 +152,13 @@ int main(void)
             PaletteDraw(L.leftPanel, PlacementHighlightIndex(&placement));
             UiDrawDocArea(L.docTabs, L.canvas, "Sin título", false);
             CanvasDraw(&view, L.canvas, &doc);
+            SelectionToolDraw(&selectTool, &selection, &doc, L.canvas, &view);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view), status, &zoomInput);
             PlacementDrawPreview(&placement, L.canvas, &view, &doc);   // encima de todo
         EndDrawing();
     }
 
+    SelFree(&selection);
     DocFree(&doc);
     FontsUnload();
     CloseWindow();

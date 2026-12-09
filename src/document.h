@@ -22,4 +22,11 @@ Shape *DocAddShape(Document *doc, ShapeType type, Vector2 center);
 // Elimina el símbolo de la posición 'index'
 void   DocRemoveShapeAt(Document *doc, int index);
 
+
+// Posición en la lista del símbolo con ese identificador, o -1 si no existe
+int    DocFindById(const Document *doc, int id);
+
+// Símbolo de más arriba bajo el punto (coordenadas del lienzo), o -1 si no hay ninguno
+int    DocHitTest(const Document *doc, Vector2 point);
+
 #endif

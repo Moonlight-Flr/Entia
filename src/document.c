@@ -49,3 +49,18 @@ void DocRemoveShapeAt(Document *doc, int index)
             (size_t)(doc->count - index - 1) * sizeof doc->shapes[0]);
     doc->count--;
 }
+
+int DocFindById(const Document *doc, int id)
+{
+    for (int i = 0; i < doc->count; i++)
+        if (doc->shapes[i].id == id) return i;
+    return -1;
+}
+
+int DocHitTest(const Document *doc, Vector2 point)
+{
+    // De atrás hacia delante: los últimos se dibujan encima, así que tienen prioridad
+    for (int i = doc->count - 1; i >= 0; i--)
+        if (ShapeHitTest(&doc->shapes[i], point)) return i;
+    return -1;
+}

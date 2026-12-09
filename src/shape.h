@@ -46,6 +46,9 @@ Vector2     ShapeDefaultSize(ShapeType type);
 // Prepara un símbolo nuevo centrado en 'center'
 void        ShapeInit(Shape *s, int id, ShapeType type, Vector2 center);
 
+// ¿El punto (coordenadas del lienzo) está dentro de la forma del símbolo?
+bool        ShapeHitTest(const Shape *s, Vector2 point);
+
 // Dibuja solo la forma (sin texto): sirve para el lienzo y para los iconos del panel
 void        ShapeDrawGeometry(ShapeType type, Rectangle bounds, float rotation,
                               float lineWidth, Color fill, Color stroke);

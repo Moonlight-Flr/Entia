@@ -92,6 +92,37 @@ static void TrianglePoints(Rectangle b, float rotation, Vector2 out[3])
     }
 }
 
+bool ShapeHitTest(const Shape *s, Vector2 p)
+{
+    Rectangle b  = s->bounds;
+    Vector2   c  = RectCenter(b);
+    float     hw = b.width / 2, hh = b.height / 2;
+    if (hw <= 0.0f || hh <= 0.0f) return false;
+
+    float dx = (p.x - c.x) / hw;   // posición relativa: -1..1 dentro de la caja
+    float dy = (p.y - c.y) / hh;
+
+    switch (s->type) {
+        case SHAPE_RELATION:
+        case SHAPE_IDENT_RELATION:
+            return fabsf(dx) + fabsf(dy) <= 1.0f;            // rombo
+
+        case SHAPE_ATTRIBUTE:
+        case SHAPE_MULTIVALUED:
+        case SHAPE_DERIVED:
+            return dx * dx + dy * dy <= 1.0f;                // elipse
+
+        case SHAPE_SPECIALIZATION: {
+            Vector2 t[3];
+            TrianglePoints(b, s->rotation, t);
+            return CheckCollisionPointTriangle(p, t[0], t[1], t[2]);
+        }
+
+        default:
+            return CheckCollisionPointRec(p, b);             // rectángulos
+    }
+}
+
 void ShapeDrawGeometry(ShapeType type, Rectangle b, float rotation,
                        float lineWidth, Color fill, Color stroke)
 {
