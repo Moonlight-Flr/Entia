@@ -10,6 +10,7 @@
 #include "fonts.h"
 #include "document.h"
 #include "palette.h"
+#include "placement.h"
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -38,13 +39,8 @@ int main(void)
     Document doc;
     DocInit(&doc, PAGE_A4);
 
-    // --- PROVISIONAL: un ejemplo de cada símbolo para comprobar cómo se dibujan ---
-    for (int i = 0; i < SHAPE_TYPE_COUNT; i++) {
-        Vector2 pos = { 160.0f + (i % 4) * 260.0f, 200.0f + (i / 4) * 200.0f };
-        DocAddShape(&doc, (ShapeType)i, pos);
-    }
-    doc.shapes[4].underline = UNDERLINE_SOLID;    // atributo -> clave primaria
-    doc.shapes[5].underline = UNDERLINE_DASHED;   // multivalorado -> discriminador (solo para probar)
+    Placement placement;
+    PlacementInit(&placement);
 
     // Campo para escribir el porcentaje de zoom (máx. 3 cifras, solo números)
     TextInput zoomInput = { 0 };
@@ -72,9 +68,12 @@ int main(void)
         if (typing && TextInputUpdate(&zoomInput) == TEXTINPUT_CONFIRMED && zoomInput.length > 0)
             CanvasViewSetZoom(&view, L.canvas, (float)atoi(zoomInput.buffer) / 100.0f);
 
-        // Atajos de herramienta
-        if (!typing && !ctrl && IsKeyPressed(KEY_H)) tool = TOOL_HAND;
-        if (!typing && !ctrl && IsKeyPressed(KEY_C)) tool = TOOL_SELECT;
+        // Atajos de herramienta (cambiar de herramienta cancela la colocación en curso)
+        if (!typing && !ctrl && IsKeyPressed(KEY_H)) { tool = TOOL_HAND;   PlacementCancel(&placement); }
+        if (!typing && !ctrl && IsKeyPressed(KEY_C)) { tool = TOOL_SELECT; PlacementCancel(&placement); }
+
+        // Esc: cancela la colocación en curso
+        if (!typing && IsKeyPressed(KEY_ESCAPE)) PlacementCancel(&placement);
 
         // Ctrl+0: ajustar la hoja a la ventana
         if (ctrl && (IsKeyPressed(KEY_ZERO) || IsKeyPressed(KEY_KP_0)))
@@ -96,25 +95,39 @@ int main(void)
             }
         }
 
+        // Colocar símbolos desde el panel (al elegir uno se vuelve a la herramienta cursor)
+        PlacementUpdate(&placement, L.leftPanel, L.canvas, &view, &doc);
+        if (PlacementIsActive(&placement)) tool = TOOL_SELECT;
+
         // Lienzo: rueda, touchpad y arrastre
         CanvasViewUpdate(&view, L.canvas, pageSize, tool);
 
-        // Cursor: flechas de mover cuando se usa la mano o se arrastra
+        // Cursor del ratón según lo que se esté haciendo
         bool overCanvas = CheckCollisionPointRec(mouse, L.canvas);
-        SetCursorIfChanged((view.panning || (tool == TOOL_HAND && overCanvas))
-                           ? MOUSE_CURSOR_RESIZE_ALL : MOUSE_CURSOR_DEFAULT);
+        int  cursor     = MOUSE_CURSOR_DEFAULT;
+        if (view.panning || (tool == TOOL_HAND && overCanvas)) cursor = MOUSE_CURSOR_RESIZE_ALL;
+        else if (PlacementIsActive(&placement) && overCanvas)  cursor = MOUSE_CURSOR_CROSSHAIR;
+        SetCursorIfChanged(cursor);
+
+        // Texto de la barra de estado
+        char status[128];
+        if (PlacementIsActive(&placement))
+            snprintf(status, sizeof status, "Colocando: %s  ·  clic en la hoja (Esc para cancelar)",
+                     PlacementTypeName(&placement));
+        else
+            snprintf(status, sizeof status, "Herramienta: %s",
+                     (tool == TOOL_HAND) ? "Mano (H)" : "Cursor (C)");
 
         // ===== 3) Dibujar =====
         BeginDrawing();
             ClearBackground(COL_WINDOW_BG);
             UiDrawTopBar(L.menuBar, L.ribbon, activeTab);
             UiDrawLeftPanel(L.leftPanel);
-            PaletteDraw(L.leftPanel, -1);
+            PaletteDraw(L.leftPanel, PlacementHighlightIndex(&placement));
             UiDrawDocArea(L.docTabs, L.canvas, "Sin título", false);
             CanvasDraw(&view, L.canvas, &doc);
-            UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view),
-                            tool == TOOL_HAND ? "Herramienta: Mano (H)" : "Herramienta: Cursor (C)",
-                            &zoomInput);
+            UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view), status, &zoomInput);
+            PlacementDrawPreview(&placement, L.canvas, &view, &doc);   // encima de todo
         EndDrawing();
     }
 
