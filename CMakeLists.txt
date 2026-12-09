@@ -48,6 +48,11 @@ file(GLOB_RECURSE ENTIA_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/sr
 add_executable(Entia ${ENTIA_SOURCES} "${EMBEDDED_FONTS_C}")
 target_link_libraries(Entia PRIVATE raylib)
 
+# En Linux, las funciones matemáticas (sqrtf, cosf...) están en una biblioteca aparte
+if(UNIX)
+    target_link_libraries(Entia PRIVATE m)
+endif()
+
 # Avisos del compilador: ayudan a detectar errores pronto
 target_compile_options(Entia PRIVATE -Wall -Wextra)
 

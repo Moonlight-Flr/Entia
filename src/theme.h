@@ -10,7 +10,7 @@
 #define UI_RIBBON_H   72     // altura de la zona de botones
 #define UI_DOCTABS_H  30     // altura de la fila de pestañas de documentos
 #define UI_STATUS_H   28     // altura de la barra de estado
-#define UI_PANEL_W    220    // ancho por defecto del panel de símbolos
+#define UI_PANEL_W    250    // ancho por defecto del panel de símbolos
 
 // ---------- Colores ----------
 #define COL_WINDOW_BG    (Color){ 222, 225, 230, 255 }  // fondo de la ventana (los huecos)
@@ -24,5 +24,10 @@
 #define COL_ACCENT       (Color){  50, 110, 200, 255 }  // pestaña activa, selección...
 #define COL_UNSAVED      (Color){ 200,  40,  40, 255 }  // nombre de archivo sin guardar
 #define COL_SAVED        (Color){  30, 140,  60, 255 }  // nombre de archivo guardado
+
+// ---------- Colores de los símbolos del diagrama ----------
+#define COL_SHAPE_FILL   (Color){ 238, 238, 238, 255 }  // relleno gris claro (como Silberschatz)
+#define COL_SHAPE_STROKE (Color){  30,  30,  35, 255 }  // contorno
+#define COL_SHAPE_TEXT   (Color){  20,  20,  25, 255 }  // texto
 
 #endif

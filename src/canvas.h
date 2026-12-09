@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include "raylib.h"
 #include "page.h"
+#include "document.h"
 
 // Herramienta activa del ratón sobre el lienzo
 typedef enum { TOOL_SELECT, TOOL_HAND } Tool;
@@ -36,7 +37,7 @@ int      CanvasViewZoomPercent(const CanvasView *v);
 // Cámara de raylib equivalente a la vista (para dibujar y convertir coordenadas)
 Camera2D CanvasViewCamera(const CanvasView *v, Rectangle area);
 
-// Dibuja la hoja y su contenido dentro del área
-void     CanvasDraw(const CanvasView *v, Rectangle area, PageSize page);
+// Dibuja la hoja y todos los símbolos del documento dentro del área
+void     CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc);
 
 #endif

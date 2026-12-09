@@ -1,6 +1,6 @@
 #include "canvas.h"
 #include "theme.h"
-#include "fonts.h"
+
 
 #define ZOOM_MIN          0.10f
 #define ZOOM_MAX          4.00f
@@ -139,9 +139,9 @@ int CanvasViewZoomPercent(const CanvasView *v)
     return (int)(v->zoom * 100.0f + 0.5f);
 }
 
-void CanvasDraw(const CanvasView *v, Rectangle area, PageSize page)
+void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
 {
-    Vector2 ps = PageGetSize(page);
+    Vector2 ps = PageGetSize(doc->page);
     Rectangle sheet = { 0.0f, 0.0f, ps.x, ps.y };
     float px = 1.0f / v->zoom;   // grosor de 1 píxel de pantalla, en unidades del lienzo
 
@@ -154,15 +154,9 @@ void CanvasDraw(const CanvasView *v, Rectangle area, PageSize page)
         DrawRectangleRec(sheet, COL_PAGE);
         DrawRectangleLinesEx(sheet, px, COL_PANEL_BORDER);
 
-        // --- PROVISIONAL: elementos de prueba para comprobar zoom, desplazamiento y fuente ---
-        DrawDocText(PageGetName(page), 16, 16, 20, false, COL_TEXT_MUTED);
-        Rectangle test = { 120.0f, 120.0f, 200.0f, 90.0f };
-        DrawRectangleLinesEx(test, 2.0f, COL_TEXT);
-        const char *label = "Línea de pedido";
-        float tw = MeasureDocText(label, 18, false);
-        DrawDocText(label, test.x + (test.width - tw) / 2, test.y + 36, 18, false, COL_TEXT);
-        DrawDocText("Acentos: áéíóú ÁÉÍÓÚ ñÑ ü ¿? ¡! º ª €", 120, 260, 18, false, COL_TEXT);
-        DrawDocText("Negrita: Código de empleado", 120, 290, 18, true, COL_TEXT);
+        // Símbolos, en orden (los últimos quedan encima)
+        for (int i = 0; i < doc->count; i++)
+            ShapeDraw(&doc->shapes[i]);
 
     EndMode2D();
     EndScissorMode();

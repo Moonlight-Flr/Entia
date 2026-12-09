@@ -8,6 +8,8 @@
 #include "canvas.h"
 #include "textinput.h"
 #include "fonts.h"
+#include "document.h"
+#include "palette.h"
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -30,9 +32,19 @@ int main(void)
 
     int        panelW    = UI_PANEL_W;   // más adelante se podrá cambiar desde Opciones
     int        activeTab = 1;            // 0 = Archivo, 1 = Inicio, 2 = Opciones
-    PageSize   page      = PAGE_A4;
     Tool       tool      = TOOL_SELECT;
     CanvasView view      = { 0 };
+
+    Document doc;
+    DocInit(&doc, PAGE_A4);
+
+    // --- PROVISIONAL: un ejemplo de cada símbolo para comprobar cómo se dibujan ---
+    for (int i = 0; i < SHAPE_TYPE_COUNT; i++) {
+        Vector2 pos = { 160.0f + (i % 4) * 260.0f, 200.0f + (i / 4) * 200.0f };
+        DocAddShape(&doc, (ShapeType)i, pos);
+    }
+    doc.shapes[4].underline = UNDERLINE_SOLID;    // atributo -> clave primaria
+    doc.shapes[5].underline = UNDERLINE_DASHED;   // multivalorado -> discriminador (solo para probar)
 
     // Campo para escribir el porcentaje de zoom (máx. 3 cifras, solo números)
     TextInput zoomInput = { 0 };
@@ -41,13 +53,13 @@ int main(void)
 
     // Al arrancar, la hoja entera se ajusta al espacio disponible
     Layout L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), panelW);
-    CanvasViewFit(&view, L.canvas, PageGetSize(page));
+    CanvasViewFit(&view, L.canvas, PageGetSize(doc.page));
 
     while (!WindowShouldClose())
     {
         // ===== 1) Calcular zonas =====
         L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), panelW);
-        Vector2      pageSize = PageGetSize(page);
+        Vector2      pageSize = PageGetSize(doc.page);
         Vector2      mouse    = GetMousePosition();
         bool         ctrl     = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
         ZoomControls zc       = UiStatusZoomControls(L.statusBar);
@@ -97,14 +109,16 @@ int main(void)
             ClearBackground(COL_WINDOW_BG);
             UiDrawTopBar(L.menuBar, L.ribbon, activeTab);
             UiDrawLeftPanel(L.leftPanel);
+            PaletteDraw(L.leftPanel, -1);
             UiDrawDocArea(L.docTabs, L.canvas, "Sin título", false);
-            CanvasDraw(&view, L.canvas, page);
+            CanvasDraw(&view, L.canvas, &doc);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view),
                             tool == TOOL_HAND ? "Herramienta: Mano (H)" : "Herramienta: Cursor (C)",
                             &zoomInput);
         EndDrawing();
     }
 
+    DocFree(&doc);
     FontsUnload();
     CloseWindow();
     return 0;
