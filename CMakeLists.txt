@@ -17,8 +17,9 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(raylib)
 
-# --- Nuestra aplicación ---
-add_executable(Entia src/main.c)
+# --- Nuestra aplicación: todos los .c dentro de src/ ---
+file(GLOB_RECURSE ENTIA_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c)
+add_executable(Entia ${ENTIA_SOURCES})
 target_link_libraries(Entia PRIVATE raylib)
 
 # Avisos del compilador: ayudan a detectar errores pronto
