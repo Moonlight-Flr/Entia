@@ -20,6 +20,44 @@ static void DrawSmallButton(Rectangle r, const char *text, int fontSize)
     DrawTextCentered(text, r, fontSize, COL_TEXT);
 }
 
+// Icono "ajustar": cuatro esquinas, como un marco
+static void DrawFitIcon(Rectangle r, Color color)
+{
+    float x0 = r.x + 6.0f, y0 = r.y + 6.0f;
+    float x1 = r.x + r.width - 6.0f, y1 = r.y + r.height - 6.0f;
+    float k = 4.0f, t = 1.5f;   // largo y grosor de cada esquina
+
+    DrawLineEx((Vector2){ x0, y0 }, (Vector2){ x0 + k, y0 }, t, color);
+    DrawLineEx((Vector2){ x0, y0 }, (Vector2){ x0, y0 + k }, t, color);
+    DrawLineEx((Vector2){ x1, y0 }, (Vector2){ x1 - k, y0 }, t, color);
+    DrawLineEx((Vector2){ x1, y0 }, (Vector2){ x1, y0 + k }, t, color);
+    DrawLineEx((Vector2){ x0, y1 }, (Vector2){ x0 + k, y1 }, t, color);
+    DrawLineEx((Vector2){ x0, y1 }, (Vector2){ x0, y1 - k }, t, color);
+    DrawLineEx((Vector2){ x1, y1 }, (Vector2){ x1 - k, y1 }, t, color);
+    DrawLineEx((Vector2){ x1, y1 }, (Vector2){ x1, y1 - k }, t, color);
+}
+
+// Porcentaje en modo edición: caja blanca, texto seleccionado o cursor parpadeante
+static void DrawZoomInput(Rectangle r, const TextInput *in, int fontSize)
+{
+    UiDrawPanel(r, COL_PAGE, COL_ACCENT, 4.0f);
+
+    int tw = MeasureText(in->buffer, fontSize);
+    int pw = MeasureText("%", fontSize);
+    int tx = (int)(r.x + (r.width - (tw + 3 + pw)) / 2);
+    int ty = (int)(r.y + (r.height - fontSize) / 2);
+
+    if (in->selectAll && in->length > 0) {
+        DrawRectangle(tx - 2, ty - 2, tw + 4, fontSize + 4, COL_ACCENT);
+        DrawText(in->buffer, tx, ty, fontSize, COL_PAGE);
+    } else {
+        DrawText(in->buffer, tx, ty, fontSize, COL_TEXT);
+        bool caretVisible = ((int)(GetTime() * 2.0)) % 2 == 0;   // parpadea 2 veces por segundo
+        if (caretVisible) DrawRectangle(tx + tw + 1, ty, 1, fontSize, COL_TEXT);
+    }
+    DrawText("%", tx + tw + 3, ty, fontSize, COL_TEXT_MUTED);
+}
+
 // ---------- Funciones públicas ----------
 
 // Dibuja un rectángulo con esquinas redondeadas de radio fijo (en píxeles)
@@ -93,10 +131,12 @@ ZoomControls UiStatusZoomControls(Rectangle bar)
     zc.plus  = (Rectangle){ bar.x + bar.width - 6.0f - btn, bar.y + 3.0f, btn, btn };
     zc.label = (Rectangle){ zc.plus.x - 4.0f - labelW, bar.y + 3.0f, labelW, btn };
     zc.minus = (Rectangle){ zc.label.x - 4.0f - btn, bar.y + 3.0f, btn, btn };
+    zc.fit   = (Rectangle){ zc.minus.x - 10.0f - btn, bar.y + 3.0f, btn, btn };
     return zc;
 }
 
-void UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName)
+void UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName,
+                     const TextInput *zoomInput)
 {
     UiDrawPanel(r, COL_PANEL, COL_PANEL_BORDER, UI_RADIUS);
 
@@ -104,11 +144,22 @@ void UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName)
     int fs = 16;
     DrawText(toolName, (int)r.x + 14, (int)(r.y + (r.height - fs) / 2), fs, COL_TEXT_MUTED);
 
-    // Derecha: control de zoom  [-] 100% [+]
+    // Derecha: control de zoom  [ajustar]  [-] 100% [+]
     ZoomControls zc = UiStatusZoomControls(r);
-    char zoom[16];
-    snprintf(zoom, sizeof zoom, "%d%%", zoomPercent);
+
+    if (CheckCollisionPointRec(GetMousePosition(), zc.fit))
+        UiDrawPanel(zc.fit, COL_HOVER, BLANK, 4.0f);
+    DrawFitIcon(zc.fit, COL_TEXT);
+
     DrawSmallButton(zc.minus, "-", 20);
-    DrawSmallButton(zc.label, zoom, fs);
-    DrawSmallButton(zc.plus,  "+", 20);
+
+    if (zoomInput->active) {
+        DrawZoomInput(zc.label, zoomInput, fs);
+    } else {
+        char zoom[16];
+        snprintf(zoom, sizeof zoom, "%d%%", zoomPercent);
+        DrawSmallButton(zc.label, zoom, fs);
+    }
+
+    DrawSmallButton(zc.plus, "+", 20);
 }

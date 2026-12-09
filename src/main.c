@@ -1,9 +1,12 @@
+#include <stdio.h>
+#include <stdlib.h>
 #include "raylib.h"
 #include "theme.h"
 #include "layout.h"
 #include "ui.h"
 #include "page.h"
 #include "canvas.h"
+#include "textinput.h"
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -29,6 +32,11 @@ int main(void)
     Tool       tool      = TOOL_SELECT;
     CanvasView view      = { 0 };
 
+    // Campo para escribir el porcentaje de zoom (máx. 3 cifras, solo números)
+    TextInput zoomInput = { 0 };
+    zoomInput.maxLength  = 3;
+    zoomInput.digitsOnly = true;
+
     // Al arrancar, la hoja entera se ajusta al espacio disponible
     Layout L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), panelW);
     CanvasViewFit(&view, L.canvas, PageGetSize(page));
@@ -37,25 +45,41 @@ int main(void)
     {
         // ===== 1) Calcular zonas =====
         L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), panelW);
-        Vector2 pageSize = PageGetSize(page);
-        Vector2 mouse    = GetMousePosition();
-        bool    ctrl     = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+        Vector2      pageSize = PageGetSize(page);
+        Vector2      mouse    = GetMousePosition();
+        bool         ctrl     = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+        ZoomControls zc       = UiStatusZoomControls(L.statusBar);
+
+        // ¿Se está escribiendo en algún campo? Entonces los atajos de una letra no actúan
+        bool typing = zoomInput.active;
 
         // ===== 2) Entrada =====
+        // Escritura del porcentaje de zoom
+        if (typing && TextInputUpdate(&zoomInput) == TEXTINPUT_CONFIRMED && zoomInput.length > 0)
+            CanvasViewSetZoom(&view, L.canvas, (float)atoi(zoomInput.buffer) / 100.0f);
+
         // Atajos de herramienta
-        if (!ctrl && IsKeyPressed(KEY_H)) tool = TOOL_HAND;
-        if (!ctrl && IsKeyPressed(KEY_C)) tool = TOOL_SELECT;
+        if (!typing && !ctrl && IsKeyPressed(KEY_H)) tool = TOOL_HAND;
+        if (!typing && !ctrl && IsKeyPressed(KEY_C)) tool = TOOL_SELECT;
 
         // Ctrl+0: ajustar la hoja a la ventana
         if (ctrl && (IsKeyPressed(KEY_ZERO) || IsKeyPressed(KEY_KP_0)))
             CanvasViewFit(&view, L.canvas, pageSize);
 
-        // Control de zoom de la barra inferior
-        ZoomControls zc = UiStatusZoomControls(L.statusBar);
+        // Clics en el control de zoom de la barra inferior
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            if      (CheckCollisionPointRec(mouse, zc.minus)) CanvasViewZoomStep(&view, L.canvas, -1);
+            // Clic fuera del porcentaje mientras se escribe: se cancela la edición
+            if (zoomInput.active && !CheckCollisionPointRec(mouse, zc.label))
+                TextInputCancel(&zoomInput);
+
+            if      (CheckCollisionPointRec(mouse, zc.fit))   CanvasViewFit(&view, L.canvas, pageSize);
+            else if (CheckCollisionPointRec(mouse, zc.minus)) CanvasViewZoomStep(&view, L.canvas, -1);
             else if (CheckCollisionPointRec(mouse, zc.plus))  CanvasViewZoomStep(&view, L.canvas, +1);
-            else if (CheckCollisionPointRec(mouse, zc.label)) CanvasViewFit(&view, L.canvas, pageSize);
+            else if (CheckCollisionPointRec(mouse, zc.label) && !zoomInput.active) {
+                char current[8];
+                snprintf(current, sizeof current, "%d", CanvasViewZoomPercent(&view));
+                TextInputBegin(&zoomInput, current);
+            }
         }
 
         // Lienzo: rueda, touchpad y arrastre
@@ -74,7 +98,8 @@ int main(void)
             UiDrawDocArea(L.docTabs, L.canvas, "Sin titulo", false);
             CanvasDraw(&view, L.canvas, page);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view),
-                            tool == TOOL_HAND ? "Herramienta: Mano (H)" : "Herramienta: Cursor (C)");
+                            tool == TOOL_HAND ? "Herramienta: Mano (H)" : "Herramienta: Cursor (C)",
+                            &zoomInput);
         EndDrawing();
     }
 

@@ -67,6 +67,11 @@ void CanvasViewZoomAt(CanvasView *v, Rectangle area, Vector2 screenPoint, float 
     v->center.y = world.y - (screenPoint.y - c.y) / newZoom;
 }
 
+void CanvasViewSetZoom(CanvasView *v, Rectangle area, float zoom)
+{
+    CanvasViewZoomAt(v, area, AreaCenter(area), zoom);
+}
+
 void CanvasViewZoomStep(CanvasView *v, Rectangle area, int direction)
 {
     float target = v->zoom;
@@ -79,7 +84,7 @@ void CanvasViewZoomStep(CanvasView *v, Rectangle area, int direction)
             if (ZOOM_PRESETS[i] < v->zoom - 0.001f) { target = ZOOM_PRESETS[i]; break; }
     }
 
-    CanvasViewZoomAt(v, area, AreaCenter(area), target);
+    CanvasViewSetZoom(v, area, target);
 }
 
 void CanvasViewUpdate(CanvasView *v, Rectangle area, Vector2 pageSize, Tool tool)

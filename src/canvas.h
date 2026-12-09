@@ -21,6 +21,9 @@ void     CanvasViewFit(CanvasView *v, Rectangle area, Vector2 pageSize);
 // Cambia el zoom manteniendo fijo el punto de la pantalla indicado
 void     CanvasViewZoomAt(CanvasView *v, Rectangle area, Vector2 screenPoint, float newZoom);
 
+// Fija un zoom concreto (1.0 = 100 %), centrado en el área. Se limita a 10 %-400 %
+void     CanvasViewSetZoom(CanvasView *v, Rectangle area, float zoom);
+
 // Salta al siguiente nivel de zoom predefinido (+1 acerca, -1 aleja)
 void     CanvasViewZoomStep(CanvasView *v, Rectangle area, int direction);
 
