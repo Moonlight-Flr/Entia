@@ -1,0 +1,160 @@
+#include "canvas.h"
+#include "theme.h"
+
+#define ZOOM_MIN          0.10f
+#define ZOOM_MAX          4.00f
+#define FIT_PADDING       24.0f   // margen alrededor de la hoja al ajustar
+#define SCROLL_STEP       60.0f   // píxeles de pantalla por "clic" de rueda
+#define WHEEL_ZOOM_STEP   0.10f   // cada clic de Ctrl+rueda cambia el zoom un 10 %
+
+// Niveles de zoom de los botones - y +
+static const float ZOOM_PRESETS[] = { 0.10f, 0.25f, 0.50f, 0.75f, 1.00f,
+                                      1.25f, 1.50f, 2.00f, 3.00f, 4.00f };
+#define ZOOM_PRESET_COUNT ((int)(sizeof ZOOM_PRESETS / sizeof ZOOM_PRESETS[0]))
+
+// ---------- Utilidades internas ----------
+
+static float Clampf(float value, float lo, float hi)
+{
+    if (value < lo) return lo;
+    if (value > hi) return hi;
+    return value;
+}
+
+static Vector2 AreaCenter(Rectangle a)
+{
+    return (Vector2){ a.x + a.width / 2.0f, a.y + a.height / 2.0f };
+}
+
+// Impide que la hoja se pierda de vista: el centro de la vista queda siempre sobre la hoja
+static void ClampCenter(CanvasView *v, Vector2 pageSize)
+{
+    v->center.x = Clampf(v->center.x, 0.0f, pageSize.x);
+    v->center.y = Clampf(v->center.y, 0.0f, pageSize.y);
+}
+
+// ---------- Funciones públicas ----------
+
+Camera2D CanvasViewCamera(const CanvasView *v, Rectangle area)
+{
+    Camera2D cam = { 0 };
+    cam.offset = AreaCenter(area);   // punto de la pantalla...
+    cam.target = v->center;          // ...donde se ve este punto del lienzo
+    cam.zoom   = v->zoom;
+    return cam;
+}
+
+void CanvasViewFit(CanvasView *v, Rectangle area, Vector2 pageSize)
+{
+    float sx = (area.width  - 2.0f * FIT_PADDING) / pageSize.x;
+    float sy = (area.height - 2.0f * FIT_PADDING) / pageSize.y;
+    v->zoom    = Clampf((sx < sy) ? sx : sy, ZOOM_MIN, ZOOM_MAX);
+    v->center  = (Vector2){ pageSize.x / 2.0f, pageSize.y / 2.0f };
+    v->panning = false;
+}
+
+void CanvasViewZoomAt(CanvasView *v, Rectangle area, Vector2 screenPoint, float newZoom)
+{
+    newZoom = Clampf(newZoom, ZOOM_MIN, ZOOM_MAX);
+
+    // Punto del lienzo que está bajo screenPoint antes del zoom...
+    Vector2 world = GetScreenToWorld2D(screenPoint, CanvasViewCamera(v, area));
+
+    // ...debe seguir bajo screenPoint después del zoom
+    Vector2 c = AreaCenter(area);
+    v->zoom     = newZoom;
+    v->center.x = world.x - (screenPoint.x - c.x) / newZoom;
+    v->center.y = world.y - (screenPoint.y - c.y) / newZoom;
+}
+
+void CanvasViewZoomStep(CanvasView *v, Rectangle area, int direction)
+{
+    float target = v->zoom;
+
+    if (direction > 0) {
+        for (int i = 0; i < ZOOM_PRESET_COUNT; i++)
+            if (ZOOM_PRESETS[i] > v->zoom + 0.001f) { target = ZOOM_PRESETS[i]; break; }
+    } else {
+        for (int i = ZOOM_PRESET_COUNT - 1; i >= 0; i--)
+            if (ZOOM_PRESETS[i] < v->zoom - 0.001f) { target = ZOOM_PRESETS[i]; break; }
+    }
+
+    CanvasViewZoomAt(v, area, AreaCenter(area), target);
+}
+
+void CanvasViewUpdate(CanvasView *v, Rectangle area, Vector2 pageSize, Tool tool)
+{
+    Vector2 mouse = GetMousePosition();
+    bool overCanvas = CheckCollisionPointRec(mouse, area);
+
+    // --- Rueda del ratón y touchpad (dos dedos) ---
+    if (overCanvas) {
+        Vector2 wheel = GetMouseWheelMoveV();
+        bool ctrl  = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+        bool shift = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT);
+
+        if (ctrl) {
+            // Ctrl + rueda (o pellizco en el touchpad): zoom hacia el cursor
+            if (wheel.y != 0.0f) {
+                float steps = Clampf(wheel.y, -3.0f, 3.0f);
+                CanvasViewZoomAt(v, area, mouse, v->zoom * (1.0f + WHEEL_ZOOM_STEP * steps));
+            }
+        } else if (shift) {
+            // Shift + rueda: desplazamiento horizontal
+            v->center.x -= wheel.y * SCROLL_STEP / v->zoom;
+        } else {
+            // Rueda normal (vertical) y touchpad de dos dedos (vertical y horizontal)
+            v->center.x -= wheel.x * SCROLL_STEP / v->zoom;
+            v->center.y -= wheel.y * SCROLL_STEP / v->zoom;
+        }
+    }
+
+    // --- Arrastrar el lienzo: botón central siempre, botón izquierdo con la mano ---
+    if (overCanvas && (IsMouseButtonPressed(MOUSE_BUTTON_MIDDLE) ||
+                       (tool == TOOL_HAND && IsMouseButtonPressed(MOUSE_BUTTON_LEFT)))) {
+        v->panning = true;
+    }
+
+    if (v->panning) {
+        if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
+            Vector2 d = GetMouseDelta();
+            v->center.x -= d.x / v->zoom;
+            v->center.y -= d.y / v->zoom;
+        } else {
+            v->panning = false;
+        }
+    }
+
+    ClampCenter(v, pageSize);
+}
+
+int CanvasViewZoomPercent(const CanvasView *v)
+{
+    return (int)(v->zoom * 100.0f + 0.5f);
+}
+
+void CanvasDraw(const CanvasView *v, Rectangle area, PageSize page)
+{
+    Vector2 ps = PageGetSize(page);
+    Rectangle sheet = { 0.0f, 0.0f, ps.x, ps.y };
+    float px = 1.0f / v->zoom;   // grosor de 1 píxel de pantalla, en unidades del lienzo
+
+    // Todo lo que se dibuje fuera del área del lienzo se recorta
+    BeginScissorMode((int)area.x, (int)area.y, (int)area.width, (int)area.height);
+    BeginMode2D(CanvasViewCamera(v, area));
+
+        // Hoja con sombra suave
+        DrawRectangleRec((Rectangle){ 4 * px, 4 * px, ps.x, ps.y }, (Color){ 0, 0, 0, 30 });
+        DrawRectangleRec(sheet, COL_PAGE);
+        DrawRectangleLinesEx(sheet, px, COL_PANEL_BORDER);
+
+        // --- PROVISIONAL: elementos de prueba para comprobar zoom y desplazamiento ---
+        DrawText(PageGetName(page), 16, 16, 20, COL_TEXT_MUTED);
+        Rectangle test = { 120.0f, 120.0f, 200.0f, 90.0f };
+        DrawRectangleLinesEx(test, 2.0f, COL_TEXT);
+        int tw = MeasureText("Entidad", 20);
+        DrawText("Entidad", (int)(test.x + (test.width - tw) / 2), (int)(test.y + 35), 20, COL_TEXT);
+
+    EndMode2D();
+    EndScissorMode();
+}

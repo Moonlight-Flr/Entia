@@ -1,0 +1,39 @@
+#ifndef CANVAS_H
+#define CANVAS_H
+
+#include <stdbool.h>
+#include "raylib.h"
+#include "page.h"
+
+// Herramienta activa del ratón sobre el lienzo
+typedef enum { TOOL_SELECT, TOOL_HAND } Tool;
+
+// Qué parte del lienzo se ve y con cuánto zoom
+typedef struct {
+    Vector2 center;   // punto del lienzo que se ve en el centro del área (unidades del lienzo)
+    float   zoom;     // 1.0 = 100 %
+    bool    panning;  // true mientras se arrastra el lienzo
+} CanvasView;
+
+// Ajusta el zoom para que la hoja entera quepa en el área y la centra
+void     CanvasViewFit(CanvasView *v, Rectangle area, Vector2 pageSize);
+
+// Cambia el zoom manteniendo fijo el punto de la pantalla indicado
+void     CanvasViewZoomAt(CanvasView *v, Rectangle area, Vector2 screenPoint, float newZoom);
+
+// Salta al siguiente nivel de zoom predefinido (+1 acerca, -1 aleja)
+void     CanvasViewZoomStep(CanvasView *v, Rectangle area, int direction);
+
+// Procesa rueda, touchpad y arrastre sobre el lienzo
+void     CanvasViewUpdate(CanvasView *v, Rectangle area, Vector2 pageSize, Tool tool);
+
+// Zoom actual en porcentaje (para mostrarlo)
+int      CanvasViewZoomPercent(const CanvasView *v);
+
+// Cámara de raylib equivalente a la vista (para dibujar y convertir coordenadas)
+Camera2D CanvasViewCamera(const CanvasView *v, Rectangle area);
+
+// Dibuja la hoja y su contenido dentro del área
+void     CanvasDraw(const CanvasView *v, Rectangle area, PageSize page);
+
+#endif

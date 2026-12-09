@@ -2,6 +2,26 @@
 #include "ui.h"
 #include "theme.h"
 
+// ---------- Utilidades internas ----------
+
+// Dibuja un texto centrado dentro de un rectángulo
+static void DrawTextCentered(const char *text, Rectangle r, int fontSize, Color color)
+{
+    int w = MeasureText(text, fontSize);
+    DrawText(text, (int)(r.x + (r.width - w) / 2), (int)(r.y + (r.height - fontSize) / 2),
+             fontSize, color);
+}
+
+// Botón pequeño: fondo resaltado cuando el ratón está encima
+static void DrawSmallButton(Rectangle r, const char *text, int fontSize)
+{
+    if (CheckCollisionPointRec(GetMousePosition(), r))
+        UiDrawPanel(r, COL_HOVER, BLANK, 4.0f);
+    DrawTextCentered(text, r, fontSize, COL_TEXT);
+}
+
+// ---------- Funciones públicas ----------
+
 // Dibuja un rectángulo con esquinas redondeadas de radio fijo (en píxeles)
 void UiDrawPanel(Rectangle r, Color fill, Color border, float radius)
 {
@@ -51,7 +71,7 @@ void UiDrawLeftPanel(Rectangle r)
 
 void UiDrawDocArea(Rectangle tabs, Rectangle canvas, const char *fileName, bool saved)
 {
-    // Fondo del lienzo
+    // Fondo del lienzo (la hoja la dibuja canvas.c)
     UiDrawPanel(canvas, COL_CANVAS_BG, COL_PANEL_BORDER, UI_RADIUS);
 
     // Pestaña del documento: mismo color que el lienzo, para que parezcan una sola pieza
@@ -63,37 +83,32 @@ void UiDrawDocArea(Rectangle tabs, Rectangle canvas, const char *fileName, bool 
     UiDrawPanel(tab, COL_CANVAS_BG, BLANK, UI_RADIUS);
     DrawText(label, (int)tab.x + 16, (int)(tabs.y + (tabs.height - fontSize) / 2 + 1),
              fontSize, saved ? COL_SAVED : COL_UNSAVED);
-
-    // Hoja A4 horizontal (297 x 210 mm) centrada y ajustada al espacio disponible
-    float pad = 24.0f;
-    float pw = 297.0f, ph = 210.0f;
-    float sx = (canvas.width  - 2 * pad) / pw;
-    float sy = (canvas.height - 2 * pad) / ph;
-    float s = (sx < sy) ? sx : sy;
-    if (s < 0.0f) s = 0.0f;
-
-    Rectangle page = {
-        canvas.x + (canvas.width  - pw * s) / 2,
-        canvas.y + (canvas.height - ph * s) / 2,
-        pw * s, ph * s
-    };
-    DrawRectangleRec((Rectangle){ page.x + 3, page.y + 3, page.width, page.height },
-                     (Color){ 0, 0, 0, 30 });                 // sombra suave
-    DrawRectangleRec(page, COL_PAGE);
-    DrawRectangleLinesEx(page, 1.0f, COL_PANEL_BORDER);
-    DrawText("A4 horizontal", (int)page.x + 12, (int)page.y + 12, 16, COL_TEXT_MUTED);
 }
 
-void UiDrawStatusBar(Rectangle r, int zoomPercent)
+ZoomControls UiStatusZoomControls(Rectangle bar)
+{
+    const float btn    = bar.height - 6.0f;   // botones cuadrados
+    const float labelW = 64.0f;
+    ZoomControls zc;
+    zc.plus  = (Rectangle){ bar.x + bar.width - 6.0f - btn, bar.y + 3.0f, btn, btn };
+    zc.label = (Rectangle){ zc.plus.x - 4.0f - labelW, bar.y + 3.0f, labelW, btn };
+    zc.minus = (Rectangle){ zc.label.x - 4.0f - btn, bar.y + 3.0f, btn, btn };
+    return zc;
+}
+
+void UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName)
 {
     UiDrawPanel(r, COL_PANEL, COL_PANEL_BORDER, UI_RADIUS);
+
+    // Izquierda: herramienta activa
     int fs = 16;
-    int ty = (int)(r.y + (r.height - fs) / 2);
+    DrawText(toolName, (int)r.x + 14, (int)(r.y + (r.height - fs) / 2), fs, COL_TEXT_MUTED);
 
-    DrawText("Listo", (int)r.x + 14, ty, fs, COL_TEXT_MUTED);
-
-    char zoom[32];
-    snprintf(zoom, sizeof zoom, "-   %d%%   +", zoomPercent);
-    int w = MeasureText(zoom, fs);
-    DrawText(zoom, (int)(r.x + r.width - w - 14), ty, fs, COL_TEXT);
+    // Derecha: control de zoom  [-] 100% [+]
+    ZoomControls zc = UiStatusZoomControls(r);
+    char zoom[16];
+    snprintf(zoom, sizeof zoom, "%d%%", zoomPercent);
+    DrawSmallButton(zc.minus, "-", 20);
+    DrawSmallButton(zc.label, zoom, fs);
+    DrawSmallButton(zc.plus,  "+", 20);
 }

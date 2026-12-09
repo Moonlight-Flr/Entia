@@ -16,6 +16,7 @@
 #define COL_WINDOW_BG    (Color){ 222, 225, 230, 255 }  // fondo de la ventana (los huecos)
 #define COL_PANEL        (Color){ 248, 248, 250, 255 }  // barras y panel
 #define COL_PANEL_BORDER (Color){ 200, 204, 210, 255 }  // bordes finos
+#define COL_HOVER        (Color){ 228, 232, 238, 255 }  // fondo de un botón bajo el ratón
 #define COL_CANVAS_BG    (Color){ 205, 209, 216, 255 }  // zona alrededor de la hoja
 #define COL_PAGE         (Color){ 255, 255, 255, 255 }  // la hoja
 #define COL_TEXT         (Color){  40,  42,  48, 255 }
