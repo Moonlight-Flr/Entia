@@ -1,0 +1,111 @@
+#include "fonts.h"
+#include "embedded_fonts.h"
+
+#define UI_CACHE_MAX   8      // tamaños de letra de interfaz distintos que se guardan
+#define DOC_BAKE_SIZE  64     // resolución a la que se prepara la fuente del diagrama
+
+// ---------- Caracteres que se preparan en cada fuente ----------
+// ASCII + Latin-1 (tildes, ñ, ü, ¿, ¡, º...) + algunos signos tipográficos habituales
+static int codepoints[95 + 96 + 16];
+static int codepointCount = 0;
+
+static void BuildCodepoints(void)
+{
+    static const int extras[] = {
+        0x2013, 0x2014,                   // – —
+        0x2018, 0x2019, 0x201C, 0x201D,   // ‘ ’ “ ”
+        0x2022, 0x2026, 0x20AC, 0x2212,   // • … € −
+        0x2190, 0x2191, 0x2192, 0x2193    // ← ↑ → ↓
+    };
+
+    codepointCount = 0;
+    for (int c = 32;  c <= 126; c++) codepoints[codepointCount++] = c;
+    for (int c = 160; c <= 255; c++) codepoints[codepointCount++] = c;
+    for (int i = 0; i < (int)(sizeof extras / sizeof extras[0]); i++)
+        codepoints[codepointCount++] = extras[i];
+}
+
+static Font LoadEmbedded(const unsigned char *data, unsigned int size, int pixelSize)
+{
+    Font f = LoadFontFromMemory(".ttf", data, (int)size, pixelSize, codepoints, codepointCount);
+    if (f.texture.id == 0) return GetFontDefault();   // si algo falla, al menos se ve texto
+    return f;
+}
+
+// ---------- Fuente de interfaz: una versión por tamaño, creada la primera vez que se pide ----------
+typedef struct { int size; Font font; } UiFontEntry;
+
+static UiFontEntry uiCache[UI_CACHE_MAX];
+static int         uiCacheCount = 0;
+
+static Font UiFont(int size)
+{
+    for (int i = 0; i < uiCacheCount; i++)
+        if (uiCache[i].size == size) return uiCache[i].font;
+
+    if (uiCacheCount == UI_CACHE_MAX)            // caché llena (no debería pasar):
+        return uiCache[uiCacheCount - 1].font;   // se reutiliza la última
+
+    Font f = LoadEmbedded(font_inter_regular, font_inter_regular_size, size);
+    SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
+    uiCache[uiCacheCount++] = (UiFontEntry){ size, f };
+    return f;
+}
+
+// ---------- Fuente del diagrama: alta resolución + mipmaps para verse bien a cualquier zoom ----------
+static Font docRegular;
+static Font docBold;
+
+static Font LoadDocFont(const unsigned char *data, unsigned int size)
+{
+    Font f = LoadEmbedded(data, size, DOC_BAKE_SIZE);
+    GenTextureMipmaps(&f.texture);
+    SetTextureFilter(f.texture, TEXTURE_FILTER_TRILINEAR);
+    return f;
+}
+
+// Redondea a píxel entero: el texto de interfaz se ve más nítido
+static float Snap(float v)
+{
+    return (float)(int)(v + 0.5f);
+}
+
+// ---------- Funciones públicas ----------
+
+void FontsLoad(void)
+{
+    BuildCodepoints();
+    docRegular = LoadDocFont(font_arimo_regular, font_arimo_regular_size);
+    docBold    = LoadDocFont(font_arimo_bold,    font_arimo_bold_size);
+}
+
+void FontsUnload(void)
+{
+    Font def = GetFontDefault();
+    for (int i = 0; i < uiCacheCount; i++)
+        if (uiCache[i].font.texture.id != def.texture.id) UnloadFont(uiCache[i].font);
+    uiCacheCount = 0;
+
+    if (docRegular.texture.id != def.texture.id) UnloadFont(docRegular);
+    if (docBold.texture.id    != def.texture.id) UnloadFont(docBold);
+}
+
+void DrawUiText(const char *text, float x, float y, int size, Color color)
+{
+    DrawTextEx(UiFont(size), text, (Vector2){ Snap(x), Snap(y) }, (float)size, 0.0f, color);
+}
+
+float MeasureUiText(const char *text, int size)
+{
+    return MeasureTextEx(UiFont(size), text, (float)size, 0.0f).x;
+}
+
+void DrawDocText(const char *text, float x, float y, float size, bool bold, Color color)
+{
+    DrawTextEx(bold ? docBold : docRegular, text, (Vector2){ x, y }, size, 0.0f, color);
+}
+
+float MeasureDocText(const char *text, float size, bool bold)
+{
+    return MeasureTextEx(bold ? docBold : docRegular, text, size, 0.0f).x;
+}

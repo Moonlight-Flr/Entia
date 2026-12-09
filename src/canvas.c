@@ -1,5 +1,6 @@
 #include "canvas.h"
 #include "theme.h"
+#include "fonts.h"
 
 #define ZOOM_MIN          0.10f
 #define ZOOM_MAX          4.00f
@@ -153,12 +154,15 @@ void CanvasDraw(const CanvasView *v, Rectangle area, PageSize page)
         DrawRectangleRec(sheet, COL_PAGE);
         DrawRectangleLinesEx(sheet, px, COL_PANEL_BORDER);
 
-        // --- PROVISIONAL: elementos de prueba para comprobar zoom y desplazamiento ---
-        DrawText(PageGetName(page), 16, 16, 20, COL_TEXT_MUTED);
+        // --- PROVISIONAL: elementos de prueba para comprobar zoom, desplazamiento y fuente ---
+        DrawDocText(PageGetName(page), 16, 16, 20, false, COL_TEXT_MUTED);
         Rectangle test = { 120.0f, 120.0f, 200.0f, 90.0f };
         DrawRectangleLinesEx(test, 2.0f, COL_TEXT);
-        int tw = MeasureText("Entidad", 20);
-        DrawText("Entidad", (int)(test.x + (test.width - tw) / 2), (int)(test.y + 35), 20, COL_TEXT);
+        const char *label = "Línea de pedido";
+        float tw = MeasureDocText(label, 18, false);
+        DrawDocText(label, test.x + (test.width - tw) / 2, test.y + 36, 18, false, COL_TEXT);
+        DrawDocText("Acentos: áéíóú ÁÉÍÓÚ ñÑ ü ¿? ¡! º ª €", 120, 260, 18, false, COL_TEXT);
+        DrawDocText("Negrita: Código de empleado", 120, 290, 18, true, COL_TEXT);
 
     EndMode2D();
     EndScissorMode();

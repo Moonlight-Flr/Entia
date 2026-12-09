@@ -7,6 +7,7 @@
 #include "page.h"
 #include "canvas.h"
 #include "textinput.h"
+#include "fonts.h"
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -21,10 +22,11 @@ static void SetCursorIfChanged(int cursor)
 int main(void)
 {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
-    InitWindow(1280, 720, "Entia - Sin titulo");
+    InitWindow(1280, 720, "Entia - Sin título");
     SetWindowMinSize(800, 500);
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);   // Esc no cierra la app
+    FontsLoad();
 
     int        panelW    = UI_PANEL_W;   // más adelante se podrá cambiar desde Opciones
     int        activeTab = 1;            // 0 = Archivo, 1 = Inicio, 2 = Opciones
@@ -95,7 +97,7 @@ int main(void)
             ClearBackground(COL_WINDOW_BG);
             UiDrawTopBar(L.menuBar, L.ribbon, activeTab);
             UiDrawLeftPanel(L.leftPanel);
-            UiDrawDocArea(L.docTabs, L.canvas, "Sin titulo", false);
+            UiDrawDocArea(L.docTabs, L.canvas, "Sin título", false);
             CanvasDraw(&view, L.canvas, page);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view),
                             tool == TOOL_HAND ? "Herramienta: Mano (H)" : "Herramienta: Cursor (C)",
@@ -103,6 +105,7 @@ int main(void)
         EndDrawing();
     }
 
+    FontsUnload();
     CloseWindow();
     return 0;
 }

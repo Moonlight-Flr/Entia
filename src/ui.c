@@ -1,15 +1,15 @@
 #include <stdio.h>
 #include "ui.h"
 #include "theme.h"
+#include "fonts.h"
 
 // ---------- Utilidades internas ----------
 
 // Dibuja un texto centrado dentro de un rectángulo
 static void DrawTextCentered(const char *text, Rectangle r, int fontSize, Color color)
 {
-    int w = MeasureText(text, fontSize);
-    DrawText(text, (int)(r.x + (r.width - w) / 2), (int)(r.y + (r.height - fontSize) / 2),
-             fontSize, color);
+    float w = MeasureUiText(text, fontSize);
+    DrawUiText(text, r.x + (r.width - w) / 2, r.y + (r.height - fontSize) / 2, fontSize, color);
 }
 
 // Botón pequeño: fondo resaltado cuando el ratón está encima
@@ -42,20 +42,20 @@ static void DrawZoomInput(Rectangle r, const TextInput *in, int fontSize)
 {
     UiDrawPanel(r, COL_PAGE, COL_ACCENT, 4.0f);
 
-    int tw = MeasureText(in->buffer, fontSize);
-    int pw = MeasureText("%", fontSize);
-    int tx = (int)(r.x + (r.width - (tw + 3 + pw)) / 2);
-    int ty = (int)(r.y + (r.height - fontSize) / 2);
+    float tw = MeasureUiText(in->buffer, fontSize);
+    float pw = MeasureUiText("%", fontSize);
+    float tx = (float)(int)(r.x + (r.width - (tw + 3 + pw)) / 2);
+    float ty = (float)(int)(r.y + (r.height - fontSize) / 2);
 
     if (in->selectAll && in->length > 0) {
-        DrawRectangle(tx - 2, ty - 2, tw + 4, fontSize + 4, COL_ACCENT);
-        DrawText(in->buffer, tx, ty, fontSize, COL_PAGE);
+        DrawRectangleRec((Rectangle){ tx - 2, ty - 1, tw + 4, fontSize + 2.0f }, COL_ACCENT);
+        DrawUiText(in->buffer, tx, ty, fontSize, COL_PAGE);
     } else {
-        DrawText(in->buffer, tx, ty, fontSize, COL_TEXT);
+        DrawUiText(in->buffer, tx, ty, fontSize, COL_TEXT);
         bool caretVisible = ((int)(GetTime() * 2.0)) % 2 == 0;   // parpadea 2 veces por segundo
-        if (caretVisible) DrawRectangle(tx + tw + 1, ty, 1, fontSize, COL_TEXT);
+        if (caretVisible) DrawRectangleRec((Rectangle){ tx + tw + 1, ty, 1, (float)fontSize }, COL_TEXT);
     }
-    DrawText("%", tx + tw + 3, ty, fontSize, COL_TEXT_MUTED);
+    DrawUiText("%", tx + tw + 3, ty, fontSize, COL_TEXT_MUTED);
 }
 
 // ---------- Funciones públicas ----------
@@ -80,29 +80,29 @@ void UiDrawTopBar(Rectangle menu, Rectangle ribbon, int activeTab)
                (Vector2){ menu.x + menu.width - 8, ribbon.y }, 1.0f, COL_PANEL_BORDER);
 
     const char *tabs[] = { "Archivo", "Inicio", "Opciones" };
-    int fontSize = 18;
-    int x = (int)menu.x + 14;
-    int textY = (int)(menu.y + (menu.height - fontSize) / 2);
+    int   fontSize = 16;
+    float x = menu.x + 14;
+    float textY = menu.y + (menu.height - fontSize) / 2;
 
     for (int i = 0; i < 3; i++) {
-        int w = MeasureText(tabs[i], fontSize);
+        float w = MeasureUiText(tabs[i], fontSize);
         if (i == activeTab) {
-            DrawRectangle(x - 6, (int)(ribbon.y - 3), w + 12, 3, COL_ACCENT);  // subrayado
-            DrawText(tabs[i], x, textY, fontSize, COL_ACCENT);
+            DrawRectangleRec((Rectangle){ x - 6, ribbon.y - 3, w + 12, 3 }, COL_ACCENT);  // subrayado
+            DrawUiText(tabs[i], x, textY, fontSize, COL_ACCENT);
         } else {
-            DrawText(tabs[i], x, textY, fontSize, COL_TEXT);
+            DrawUiText(tabs[i], x, textY, fontSize, COL_TEXT);
         }
         x += w + 30;
     }
 
-    DrawText("(aqui iran los botones de la pestana activa)",
-             (int)ribbon.x + 14, (int)(ribbon.y + ribbon.height / 2 - 8), 16, COL_TEXT_MUTED);
+    DrawUiText("(aquí irán los botones de la pestaña activa)",
+               ribbon.x + 14, ribbon.y + ribbon.height / 2 - 8, 14, COL_TEXT_MUTED);
 }
 
 void UiDrawLeftPanel(Rectangle r)
 {
     UiDrawPanel(r, COL_PANEL, COL_PANEL_BORDER, UI_RADIUS);
-    DrawText("Simbolos", (int)r.x + 14, (int)r.y + 12, 18, COL_TEXT);
+    DrawUiText("Símbolos", r.x + 14, r.y + 12, 16, COL_TEXT);
     DrawLineEx((Vector2){ r.x + 8, r.y + 40 },
                (Vector2){ r.x + r.width - 8, r.y + 40 }, 1.0f, COL_PANEL_BORDER);
 }
@@ -115,12 +115,12 @@ void UiDrawDocArea(Rectangle tabs, Rectangle canvas, const char *fileName, bool 
     // Pestaña del documento: mismo color que el lienzo, para que parezcan una sola pieza
     char label[128];
     snprintf(label, sizeof label, saved ? "%s" : "%s*", fileName);
-    int fontSize = 16;
-    float tabW = (float)(MeasureText(label, fontSize) + 32);
+    int fontSize = 14;
+    float tabW = MeasureUiText(label, fontSize) + 32;
     Rectangle tab = { tabs.x, tabs.y + 2, tabW, tabs.height - 2 + UI_RADIUS * 2 };
     UiDrawPanel(tab, COL_CANVAS_BG, BLANK, UI_RADIUS);
-    DrawText(label, (int)tab.x + 16, (int)(tabs.y + (tabs.height - fontSize) / 2 + 1),
-             fontSize, saved ? COL_SAVED : COL_UNSAVED);
+    DrawUiText(label, tab.x + 16, tabs.y + (tabs.height - fontSize) / 2 + 1,
+               fontSize, saved ? COL_SAVED : COL_UNSAVED);
 }
 
 ZoomControls UiStatusZoomControls(Rectangle bar)
@@ -141,17 +141,17 @@ void UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName,
     UiDrawPanel(r, COL_PANEL, COL_PANEL_BORDER, UI_RADIUS);
 
     // Izquierda: herramienta activa
-    int fs = 16;
-    DrawText(toolName, (int)r.x + 14, (int)(r.y + (r.height - fs) / 2), fs, COL_TEXT_MUTED);
+    int fs = 14;
+    DrawUiText(toolName, r.x + 14, r.y + (r.height - fs) / 2, fs, COL_TEXT_MUTED);
 
-    // Derecha: control de zoom  [ajustar]  [-] 100% [+]
+    // Derecha: control de zoom  [ajustar]  [−] 100% [+]
     ZoomControls zc = UiStatusZoomControls(r);
 
     if (CheckCollisionPointRec(GetMousePosition(), zc.fit))
         UiDrawPanel(zc.fit, COL_HOVER, BLANK, 4.0f);
     DrawFitIcon(zc.fit, COL_TEXT);
 
-    DrawSmallButton(zc.minus, "-", 20);
+    DrawSmallButton(zc.minus, "−", 18);
 
     if (zoomInput->active) {
         DrawZoomInput(zc.label, zoomInput, fs);
@@ -161,5 +161,5 @@ void UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName,
         DrawSmallButton(zc.label, zoom, fs);
     }
 
-    DrawSmallButton(zc.plus, "+", 20);
+    DrawSmallButton(zc.plus, "+", 18);
 }
