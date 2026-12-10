@@ -10,6 +10,7 @@
 #define BTN_H         58.0f     // alto de un botón (icono + nombre)
 #define BTN_MIN_W     46.0f     // ancho mínimo de un botón
 #define ICON_SIZE     22.0f     // lado del icono
+#define SMALL_ICON    16.0f     // lado del icono de los botones pequeños
 #define LABEL_FONT    12        // letra del nombre de cada botón
 #define GROUP_GAP      7.0f     // espacio a cada lado de la línea entre grupos
 #define SMALL_BTN     22.0f     // botones − y + del tamaño de letra
@@ -27,25 +28,30 @@
 typedef struct {
     int         group;      // los botones del mismo grupo van juntos, separados por una línea
     bool        toggle;     // se queda marcado cuando está activo
+    bool        small;      // botón pequeño (icono y nombre en una fila; varios en columna)
     const char *label;      // nombre debajo del icono (NULL: sin nombre propio)
     const char *tooltip;    // ayuda al dejar el ratón encima
 } ItemDef;
 
 static const ItemDef ITEMS[RB_COUNT] = {
-    [RB_UNDO]       = { 0, false, "Deshacer",  "Deshacer (Ctrl+Z)" },
-    [RB_REDO]       = { 0, false, "Rehacer",   "Rehacer (Ctrl+Y)" },
-    [RB_SELECT]     = { 1, true,  "Cursor",    "Seleccionar y mover (C)" },
-    [RB_HAND]       = { 1, true,  "Mano",      "Mover el lienzo (H)" },
-    [RB_DELETE]     = { 2, false, "Borrar",    "Borrar lo seleccionado (Supr)" },
-    [RB_FONT_MINUS] = { 3, false, NULL,        "Letra más pequeña" },
-    [RB_FONT_FIELD] = { 3, false, NULL,        "Tamaño de letra de lo seleccionado (sin selección: de todos)" },
-    [RB_FONT_PLUS]  = { 3, false, NULL,        "Letra más grande" },
-    [RB_FONT_ALL]   = { 3, false, "A todos",   "Poner este tamaño de letra en todos los símbolos" },
-    [RB_UL_SOLID]   = { 4, true,  "Clave",     "Subrayado continuo: clave primaria (atributos)" },
-    [RB_UL_DASHED]  = { 4, true,  "Discrim.",  "Subrayado discontinuo: discriminador de entidad débil (atributos)" },
-    [RB_DOUBLE]     = { 5, true,  "Doble",     "Línea doble: participación total" },
-    [RB_ARROW]      = { 5, true,  "Flecha",    "Flecha: cardinalidad «a uno»" },
-    [RB_ORTHO]      = { 5, true,  "Ortogonal", "Solo tramos horizontales y verticales (O)" },
+    [RB_UNDO]       = { 0, false, false, "Deshacer",  "Deshacer (Ctrl+Z)" },
+    [RB_REDO]       = { 0, false, false, "Rehacer",   "Rehacer (Ctrl+Y)" },
+    [RB_PASTE]      = { 1, false, false, "Pegar",     "Pegar (Ctrl+V)" },
+    [RB_CUT]        = { 1, false, true,  "Cortar",    "Cortar (Ctrl+X)" },
+    [RB_COPY]       = { 1, false, true,  "Copiar",    "Copiar (Ctrl+C)" },
+    [RB_DUPLICATE]  = { 1, false, true,  "Duplicar",  "Duplicar (Ctrl+D)" },
+    [RB_SELECT]     = { 2, true,  false, "Cursor",    "Seleccionar y mover (C)" },
+    [RB_HAND]       = { 2, true,  false, "Mano",      "Mover el lienzo (H)" },
+    [RB_DELETE]     = { 3, false, false, "Borrar",    "Borrar lo seleccionado (Supr)" },
+    [RB_FONT_MINUS] = { 4, false, false, NULL,        "Letra más pequeña" },
+    [RB_FONT_FIELD] = { 4, false, false, NULL,        "Tamaño de letra de lo seleccionado (sin selección: de todos)" },
+    [RB_FONT_PLUS]  = { 4, false, false, NULL,        "Letra más grande" },
+    [RB_FONT_ALL]   = { 4, false, false, "A todos",   "Poner este tamaño de letra en todos los símbolos" },
+    [RB_UL_SOLID]   = { 5, true,  false, "Clave",     "Subrayado continuo: clave primaria (atributos)" },
+    [RB_UL_DASHED]  = { 5, true,  false, "Discrim.",  "Subrayado discontinuo: discriminador de entidad débil (atributos)" },
+    [RB_DOUBLE]     = { 6, true,  false, "Doble",     "Línea doble: participación total" },
+    [RB_ARROW]      = { 6, true,  false, "Flecha",    "Flecha: cardinalidad «a uno»" },
+    [RB_ORTHO]      = { 6, true,  false, "Ortogonal", "Solo tramos horizontales y verticales (O)" },
 };
 
 // ¿Está disponible el botón? ¿Está marcado?
@@ -58,6 +64,10 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
     switch (id) {
         case RB_UNDO:       *enabled = st->canUndo; break;
         case RB_REDO:       *enabled = st->canRedo; break;
+        case RB_PASTE:      *enabled = st->canPaste; break;
+        case RB_CUT:
+        case RB_COPY:
+        case RB_DUPLICATE:  *enabled = in->shapes > 0; break;
         case RB_SELECT:     *enabled = true; *active = (st->tool == TOOL_SELECT); break;
         case RB_HAND:       *enabled = true; *active = (st->tool == TOOL_HAND);   break;
         case RB_DELETE:     *enabled = st->hasSelection; break;
@@ -98,6 +108,23 @@ static void ComputeLayout(Ribbon *r, Rectangle area)
             float w = (id == RB_FONT_FIELD) ? FONT_FIELD_W : SMALL_BTN;
             r->rects[id] = (Rectangle){ x, y + 6.0f, w, 24.0f };
             x += w + ((id == RB_FONT_PLUS) ? 8.0f : 3.0f);
+            continue;
+        }
+
+        if (d->small) {
+            // Columna de botones pequeños: se colocan uno debajo de otro
+            int first = id, rows = 0;
+            float w = 0.0f;
+            while (id < RB_COUNT && ITEMS[id].small && ITEMS[id].group == d->group) {
+                w = fmaxf(w, SMALL_ICON + 6.0f + MeasureUiText(ITEMS[id].label, LABEL_FONT) + 10.0f);
+                id++;
+                rows++;
+            }
+            float rowH = BTN_H / (float)rows;
+            for (int k = 0; k < rows; k++)
+                r->rects[first + k] = (Rectangle){ x, y + k * rowH, w, rowH - 1.0f };
+            x += w + 2.0f;
+            id--;   // el bucle de fuera avanza
             continue;
         }
 
@@ -253,6 +280,36 @@ static void UnderlineIcon(Rectangle b, bool dashed, Color col)
     else        DrawLineEx(a, e, 1.4f, col);
 }
 
+static void PasteIcon(Rectangle b, Color col)
+{
+    // Tablilla con pinza y una hoja delante
+    DrawRectangleLinesEx((Rectangle){ b.x + 3, b.y + 3, 13, 17 }, 1.4f, col);
+    DrawRectangleRec((Rectangle){ b.x + 6.5f, b.y + 1, 6, 4 }, col);
+    DrawRectangleRec((Rectangle){ b.x + 10, b.y + 9, 10, 12 }, COL_PANEL);
+    DrawRectangleLinesEx((Rectangle){ b.x + 10, b.y + 9, 10, 12 }, 1.3f, col);
+}
+
+// Iconos pequeños (caja de SMALL_ICON)
+static void ScissorsIcon(Rectangle b, Color col)
+{
+    Vector2 c1 = { b.x + 4, b.y + 12.5f }, c2 = { b.x + 12, b.y + 12.5f };
+    DrawCircleLinesV(c1, 2.6f, col);
+    DrawCircleLinesV(c2, 2.6f, col);
+    DrawLineEx((Vector2){ c1.x + 1.5f, c1.y - 2 }, (Vector2){ b.x + 12, b.y + 1.5f }, 1.3f, col);
+    DrawLineEx((Vector2){ c2.x - 1.5f, c2.y - 2 }, (Vector2){ b.x + 4, b.y + 1.5f }, 1.3f, col);
+}
+
+static void CopyIcon(Rectangle b, bool plus, Color col)
+{
+    DrawRectangleLinesEx((Rectangle){ b.x + 1, b.y + 1, 9, 10 }, 1.2f, col);
+    DrawRectangleRec((Rectangle){ b.x + 5, b.y + 5, 9, 10 }, COL_PANEL);
+    DrawRectangleLinesEx((Rectangle){ b.x + 5, b.y + 5, 9, 10 }, 1.2f, col);
+    if (plus) {
+        DrawLineEx((Vector2){ b.x + 9.5f, b.y + 7.5f }, (Vector2){ b.x + 9.5f, b.y + 12.5f }, 1.3f, col);
+        DrawLineEx((Vector2){ b.x + 7, b.y + 10 }, (Vector2){ b.x + 12, b.y + 10 }, 1.3f, col);
+    }
+}
+
 static void OrthoIcon(Rectangle b, Color col)
 {
     Vector2 p[4] = { { b.x + 1, b.y + 17 }, { b.x + 10, b.y + 17 }, { b.x + 10, b.y + 5 }, { b.x + 21, b.y + 5 } };
@@ -264,6 +321,10 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
     switch (id) {
         case RB_UNDO:      ArrowCurve(box, false, col); break;
         case RB_REDO:      ArrowCurve(box, true, col);  break;
+        case RB_PASTE:     PasteIcon(box, col);         break;
+        case RB_CUT:       ScissorsIcon(box, col);      break;
+        case RB_COPY:      CopyIcon(box, false, col);   break;
+        case RB_DUPLICATE: CopyIcon(box, true, col);    break;
         case RB_SELECT:    PointerIcon(box, col);       break;
         case RB_HAND:      HandIcon(box, col);          break;
         case RB_DELETE:    TrashIcon(box, col);         break;
@@ -349,6 +410,14 @@ void RibbonDraw(const Ribbon *r, const RibbonState *state)
         DrawButtonBack(rect, enabled, active, hovered);
         if (id == RB_FONT_MINUS || id == RB_FONT_PLUS) {
             DrawCentered((id == RB_FONT_MINUS) ? "−" : "+", rect, 18, col);
+            continue;
+        }
+
+        if (ITEMS[id].small) {   // icono a la izquierda y nombre al lado
+            Rectangle icon = { rect.x + 4, rect.y + (rect.height - SMALL_ICON) / 2, SMALL_ICON, SMALL_ICON };
+            DrawIcon((RibbonItem)id, icon, col);
+            DrawUiText(ITEMS[id].label, icon.x + SMALL_ICON + 5, rect.y + (rect.height - LABEL_FONT) / 2,
+                       LABEL_FONT, col);
             continue;
         }
 

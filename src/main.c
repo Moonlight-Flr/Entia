@@ -18,6 +18,7 @@
 #include "history.h"
 #include "connecttool.h"
 #include "ribbon.h"
+#include "clipboard.h"
 
 #define CONN_DOUBLE_CLICK_HIT 6.0f   // distancia para hacer doble clic sobre una línea (píxeles)
 
@@ -31,11 +32,26 @@ static void SetCursorIfChanged(int cursor)
     }
 }
 
+// Lo que la barra de Inicio necesita saber para pintar sus botones
+static RibbonState MakeRibbonState(const History *history, Tool tool, const Selection *sel,
+                                   const Document *doc, const Clipboard *clipboard)
+{
+    RibbonState st = { 0 };
+    st.canUndo      = HistoryCanUndo(history);
+    st.canRedo      = HistoryCanRedo(history);
+    st.tool         = tool;
+    st.hasSelection = sel->count > 0;
+    st.canPaste     = !ClipboardIsEmpty(clipboard);
+    st.docShapes    = doc->count;
+    SelGetInfo(sel, doc, &st.info);
+    return st;
+}
+
 int main(void)
 {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
     InitWindow(1280, 720, "Entia - Sin título");
-    SetWindowMinSize(880, 560);   // lo justo para que quepan todos los botones de Inicio
+    SetWindowMinSize(990, 560);   // lo justo para que quepan todos los botones de Inicio
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);   // Esc no cierra la app
     FontsLoad();
@@ -68,6 +84,9 @@ int main(void)
 
     Ribbon ribbon;
     RibbonInit(&ribbon);
+
+    Clipboard clipboard;
+    ClipboardInit(&clipboard);
 
     // Para detectar el doble clic sobre un símbolo o una conexión
     double lastClickTime = -1.0;
@@ -141,6 +160,15 @@ int main(void)
         // Más adelante este interruptor irá en la pestaña Opciones
         if (!typing && !ctrl && IsKeyPressed(KEY_I)) selectTool.magnet = !selectTool.magnet;
 
+        // Ctrl+C copiar · Ctrl+X cortar · Ctrl+V pegar · Ctrl+D duplicar
+        // (mientras se escribe, Ctrl+C/X/V son del texto: los gestiona el editor)
+        if (!typing && ctrl && IsKeyPressed(KEY_C)) ClipboardCopy(&clipboard, &selection, &doc);
+        if (!typing && ctrl && IsKeyPressed(KEY_X) && ClipboardCopy(&clipboard, &selection, &doc))
+            SelDelete(&selection, &doc);
+        if (!typing && ctrl && (IsKeyPressed(KEY_V) || IsKeyPressedRepeat(KEY_V)))
+            ClipboardPaste(&clipboard, &doc, &selection);
+        if (!typing && ctrl && IsKeyPressed(KEY_D)) SelDuplicate(&selection, &doc);
+
         // Supr: borrar los seleccionados  ·  Ctrl+A: seleccionar todo
         if (!typing && IsKeyPressed(KEY_DELETE)) SelDelete(&selection, &doc);
         if (!typing && ctrl && IsKeyPressed(KEY_A)) SelSelectAll(&selection, &doc);
@@ -152,13 +180,7 @@ int main(void)
         }
 
         // Botones de la pestaña Inicio
-        RibbonState ribbonState = { 0 };
-        ribbonState.canUndo      = HistoryCanUndo(&history);
-        ribbonState.canRedo      = HistoryCanRedo(&history);
-        ribbonState.tool         = tool;
-        ribbonState.hasSelection = selection.count > 0;
-        ribbonState.docShapes    = doc.count;
-        SelGetInfo(&selection, &doc, &ribbonState.info);
+        RibbonState ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard);
 
         if (activeTab == 1) {
             RibbonAction act = RibbonUpdate(&ribbon, L.ribbon, &ribbonState);
@@ -175,6 +197,10 @@ int main(void)
                     PlacementCancel(&placement);
                     ConnectToolCancel(&connectTool);
                     break;
+                case RB_PASTE:      ClipboardPaste(&clipboard, &doc, &selection); break;
+                case RB_CUT:        if (ClipboardCopy(&clipboard, &selection, &doc)) SelDelete(&selection, &doc); break;
+                case RB_COPY:       ClipboardCopy(&clipboard, &selection, &doc); break;
+                case RB_DUPLICATE:  SelDuplicate(&selection, &doc); break;
                 case RB_DELETE:     SelDelete(&selection, &doc); break;
                 case RB_FONT_MINUS: SelSetFontSize(&selection, &doc, 0.0f, -1.0f); break;
                 case RB_FONT_PLUS:  SelSetFontSize(&selection, &doc, 0.0f, +1.0f); break;
@@ -327,12 +353,7 @@ int main(void)
                      (tool == TOOL_HAND) ? "Mano (H)" : "Cursor (C)", selectTool.magnet ? "sí" : "no");
 
         // La barra se dibuja con el estado ya actualizado (tras deshacer, borrar...)
-        ribbonState.canUndo      = HistoryCanUndo(&history);
-        ribbonState.canRedo      = HistoryCanRedo(&history);
-        ribbonState.tool         = tool;
-        ribbonState.hasSelection = selection.count > 0;
-        ribbonState.docShapes    = doc.count;
-        SelGetInfo(&selection, &doc, &ribbonState.info);
+        ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard);
 
         // ===== 3) Dibujar =====
         BeginDrawing();
@@ -356,6 +377,7 @@ int main(void)
         EndDrawing();
     }
 
+    ClipboardFree(&clipboard);
     HistoryFree(&history);
     SelFree(&selection);
     DocFree(&doc);

@@ -4,7 +4,7 @@ Lista de trabajo con todos los atajos que tiene la app (o que tenemos reservados
 Sirve para no repetir ni pisar ninguno, y será la base de la ventana de ayuda (F1)
 y de los apartados de los menús.
 
-Última actualización: paso 12g (corrección de líneas ortogonales).
+Última actualización: paso 13b (copiar, cortar, pegar y duplicar).
 
 ---
 
@@ -37,6 +37,15 @@ y de los apartados de los menús.
 | Arrastrar en vacío | Recuadro de selección |
 | Ctrl + A | Seleccionar todo |
 | Supr | Borrar lo seleccionado |
+
+## Portapapeles (fuera del texto)
+
+| Atajo | Acción |
+|---|---|
+| Ctrl + C | Copiar los símbolos seleccionados (y las conexiones entre ellos) |
+| Ctrl + X | Cortar |
+| Ctrl + V | Pegar (cada vez un poco más desplazado; mantener pulsado repite) |
+| Ctrl + D | Duplicar (sin tocar el portapapeles) |
 
 ## Mover, redimensionar y girar
 
@@ -108,8 +117,6 @@ Previstos para pasos futuros. No usar para otra cosa.
 | Ctrl + Mayús + S | Guardar como |
 | Ctrl + W | Cerrar pestaña |
 | Ctrl + Tab / Ctrl + Mayús + Tab | Pestaña siguiente / anterior |
-| Ctrl + C / Ctrl + X / Ctrl + V (fuera del texto) | Copiar, cortar y pegar símbolos |
-| Ctrl + D | Duplicar |
 | Ctrl + E | Exportar (PDF o PNG) |
 | G | Mostrar u ocultar la rejilla |
 | Flechas (fuera del texto) | Mover lo seleccionado poco a poco (con Mayús, más) |
@@ -117,3 +124,5 @@ Previstos para pasos futuros. No usar para otra cosa.
 ## Teclas libres por ahora
 
 A, B, D, E, F, J, K, L, M, N, P, Q, R, S, T, U, V, W, X, Y, Z (solas, sin Ctrl).
+
+Con Ctrl ya se usan: A, C, D, V, X, Y, Z, 0 (y reservadas: E, N, O, S, W, Tab).

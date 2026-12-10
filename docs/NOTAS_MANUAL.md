@@ -44,3 +44,12 @@ porque pueden sorprender al usuario, aunque no son fallos.
   ese momento.
 - El imán actúa al mover símbolos (centros alineados, conexiones rectas), dobleces,
   extremos y tramos.
+
+## Portapapeles
+- **Copiar** copia los símbolos seleccionados y las conexiones que unen dos de ellos (con su
+  etiqueta, dobleces y extremos). Una conexión sola, sin sus símbolos, no se copia.
+- **Pegar** coloca la copia un poco desplazada; cada vez que se vuelve a pegar, un poco más
+  (en cascada). Nunca se sale de la hoja. Lo pegado queda seleccionado.
+- **Duplicar** (Ctrl+D) hace copiar y pegar de una vez sin cambiar lo que había copiado.
+- El texto copiado mientras se escribe va al portapapeles del sistema (se puede pegar en
+  otros programas); los símbolos copiados solo se pegan dentro de Entia.

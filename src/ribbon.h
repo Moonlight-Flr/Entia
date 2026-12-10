@@ -11,6 +11,7 @@
 typedef enum {
     RB_NONE = -1,
     RB_UNDO, RB_REDO,                         // Historial
+    RB_PASTE, RB_CUT, RB_COPY, RB_DUPLICATE,  // Portapapeles
     RB_SELECT, RB_HAND,                       // Herramientas
     RB_DELETE,                                // Edición
     RB_FONT_MINUS, RB_FONT_FIELD, RB_FONT_PLUS, RB_FONT_ALL,   // Letra
@@ -25,6 +26,7 @@ typedef struct {
     bool    canRedo;
     Tool    tool;
     bool    hasSelection;
+    bool    canPaste;      // hay algo en el portapapeles de Entia
     int     docShapes;     // símbolos que hay en el diagrama
     SelInfo info;          // resumen de lo seleccionado
 } RibbonState;
