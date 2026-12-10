@@ -4,6 +4,7 @@
 #include "theme.h"
 #include "scroll.h"
 #include "settings.h"
+#include "gfx.h"
 
 #define ZOOM_MIN          0.10f
 #define ZOOM_MAX          4.00f
@@ -178,8 +179,23 @@ void CanvasDrawLabel(const Document *doc, const Connection *c, Color color)
         const TextLine *l = &layout.lines[i];
         memcpy(line, c->label + l->start, (size_t)l->length);
         line[l->length] = '\0';
-        DrawDocText(line, l->x, l->y, layout.fontSize, layout.bold, color);
+        GfxText(line, l->x, l->y, layout.fontSize, layout.bold, color);
     }
+}
+
+void CanvasDrawDiagram(const Document *doc)
+{
+    // Conexiones (debajo de los símbolos)
+    for (int i = 0; i < doc->connCount; i++)
+        CanvasDrawConnection(doc, &doc->conns[i], 1.5f, COL_SHAPE_STROKE);
+
+    // Símbolos, en orden (los últimos quedan encima)
+    for (int i = 0; i < doc->count; i++)
+        ShapeDraw(&doc->shapes[i]);
+
+    // Etiquetas de las conexiones (encima de todo, para que siempre se lean)
+    for (int i = 0; i < doc->connCount; i++)
+        CanvasDrawLabel(doc, &doc->conns[i], COL_SHAPE_TEXT);
 }
 
 // Rejilla sobre la hoja: líneas suaves cada GRID_STEP_MM y algo más marcadas cada el doble.
@@ -219,17 +235,7 @@ void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
         DrawRectangleLinesEx(sheet, px, COL_PANEL_BORDER);
         if (SettingsGet()->grid) CanvasDrawGrid(ps, v->zoom);   // solo en pantalla, nunca al exportar
 
-        // Conexiones (debajo de los símbolos)
-        for (int i = 0; i < doc->connCount; i++)
-            CanvasDrawConnection(doc, &doc->conns[i], 1.5f, COL_SHAPE_STROKE);
-
-        // Símbolos, en orden (los últimos quedan encima)
-        for (int i = 0; i < doc->count; i++)
-            ShapeDraw(&doc->shapes[i]);
-
-        // Etiquetas de las conexiones (encima de todo, para que siempre se lean)
-        for (int i = 0; i < doc->connCount; i++)
-            CanvasDrawLabel(doc, &doc->conns[i], COL_SHAPE_TEXT);
+        CanvasDrawDiagram(doc);
 
     EndMode2D();
     EndScissorMode();

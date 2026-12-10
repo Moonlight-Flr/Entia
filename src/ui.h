@@ -26,4 +26,8 @@ ZoomControls UiStatusZoomControls(Rectangle statusBar);
 void         UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName,
                              const TextInput *zoomInput);
 
+// Aviso flotante en la parte de abajo del lienzo ("✓ Exportado: ..."). 'alpha' de 0 a 1
+// (para que se desvanezca al final)
+void         UiDrawToast(Rectangle canvas, const char *text, float alpha);
+
 #endif

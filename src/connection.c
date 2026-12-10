@@ -1,6 +1,7 @@
 #include <math.h>
 #include <string.h>
 #include "connection.h"
+#include "gfx.h"
 
 #define ARROW_LENGTH 11.0f    // largo de la punta de flecha
 #define ARROW_HALF    5.5f    // medio ancho de la punta de flecha
@@ -69,7 +70,7 @@ float PathDistance(const Vector2 *points, int count, Vector2 p)
 
 void ConnectionDrawLines(const Vector2 *points, int count, float lineWidth, Color color)
 {
-    for (int i = 0; i + 1 < count; i++) DrawLineEx(points[i], points[i + 1], lineWidth, color);
+    GfxPolyline(points, count, lineWidth, color);
 }
 
 void ConnectionDrawArrowHead(Vector2 prev, Vector2 tip, float lineWidth, Color color)
@@ -83,8 +84,9 @@ void ConnectionDrawArrowHead(Vector2 prev, Vector2 tip, float lineWidth, Color c
     Vector2 base = { tip.x - u.x * ARROW_LENGTH, tip.y - u.y * ARROW_LENGTH };
 
     // Dos trazos desde la punta hacia atrás, uno a cada lado (flecha abierta)
-    DrawLineEx(tip, (Vector2){ base.x + n.x * ARROW_HALF, base.y + n.y * ARROW_HALF }, lineWidth, color);
-    DrawLineEx(tip, (Vector2){ base.x - n.x * ARROW_HALF, base.y - n.y * ARROW_HALF }, lineWidth, color);
+    Vector2 v[3] = { { base.x + n.x * ARROW_HALF, base.y + n.y * ARROW_HALF }, tip,
+                     { base.x - n.x * ARROW_HALF, base.y - n.y * ARROW_HALF } };
+    GfxPolyline(v, 3, lineWidth, color);
 }
 
 // Corte de los segmentos a-b y c-d: parámetro 't' a lo largo de a-b (false si no se cortan)

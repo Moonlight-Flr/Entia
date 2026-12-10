@@ -36,7 +36,8 @@ bool FileStateSave(FileState *fs, const Document *doc, const History *history, b
         char suggested[PLATFORM_PATH_MAX];
         if (fs->path[0] != '\0') snprintf(suggested, sizeof suggested, "%s", fs->path);
         else                     snprintf(suggested, sizeof suggested, "Diagrama.entia");
-        if (!PlatformSaveDialog(suggested, path, sizeof path)) return false;   // cancelado
+        if (!PlatformSaveDialog("Guardar diagrama", "entia", "Diagramas de Entia", suggested, path, sizeof path))
+            return false;   // cancelado
     } else {
         snprintf(path, sizeof path, "%s", fs->path);
     }
@@ -85,4 +86,14 @@ bool FileStateOpen(FileState *fs, Document *doc)
 void FileStateOpened(FileState *fs, const History *history)
 {
     fs->savedState = HistoryStateId(history);
+}
+
+void FileStateSuggestPath(const FileState *fs, const char *ext, char *out, size_t size)
+{
+    if (fs->path[0] == '\0') { snprintf(out, size, "Diagrama.%s", ext); return; }
+    snprintf(out, size, "%s", fs->path);
+    size_t n = strlen(out);
+    if (n > 6 && strcmp(out + n - 6, ".entia") == 0) out[n - 6] = '\0';
+    n = strlen(out);
+    snprintf(out + n, size - n, ".%s", ext);
 }

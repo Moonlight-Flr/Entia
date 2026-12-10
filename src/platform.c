@@ -4,13 +4,14 @@
 #include <string.h>
 #include "platform.h"
 
-// Añade ".entia" si la ruta no termina así
-static void EnsureExtension(char *path, int size)
+// Añade ".ext" si la ruta no termina así
+static void EnsureExtension(char *path, int size, const char *ext)
 {
-    const char *ext = ".entia";
-    size_t n = strlen(path), e = strlen(ext);
-    if (n >= e && strcmp(path + n - e, ext) == 0) return;
-    if (n + e + 1 <= (size_t)size) strcat(path, ext);
+    char dotted[16];
+    snprintf(dotted, sizeof dotted, ".%s", ext);
+    size_t n = strlen(path), e = strlen(dotted);
+    if (n >= e && strcmp(path + n - e, dotted) == 0) return;
+    if (n + e + 1 <= (size_t)size) strcat(path, dotted);
 }
 
 #if defined(_WIN32)
@@ -33,39 +34,60 @@ static bool ToUtf8(const wchar_t *text, char *out, int outSize)
     return WideCharToMultiByte(CP_UTF8, 0, text, -1, out, outSize, NULL, NULL) > 0;
 }
 
-// Filtro de tipos de archivo: pares "descripción\0patrón\0", terminado en \0\0
-static const wchar_t FILTER[] = L"Diagramas de Entia (*.entia)\0*.entia\0Todos los archivos (*.*)\0*.*\0";
+// Filtro de tipos de archivo para la ventana: "descripción (*.ext)\0*.ext\0" y
+// "Todos los archivos\0*.*\0", terminado en \0\0. Se construye pieza a pieza porque lleva \0 dentro
+static void BuildFilter(const char *description, const char *ext, wchar_t *out, int outCount)
+{
+    char first[200], pattern[32];
+    snprintf(first, sizeof first, "%s (*.%s)", description, ext);
+    snprintf(pattern, sizeof pattern, "*.%s", ext);
+    const char *parts[4] = { first, pattern, "Todos los archivos (*.*)", "*.*" };
 
-static OPENFILENAMEW DialogSetup(wchar_t *file, const wchar_t *title)
+    int n = 0;
+    for (int i = 0; i < 4; i++) {
+        int written = MultiByteToWideChar(CP_UTF8, 0, parts[i], -1, out + n, outCount - n - 1);
+        if (written <= 0) break;
+        n += written;   // incluye el \0 de cada pieza
+    }
+    out[n] = L'\0';    // el \0 final extra
+}
+
+static OPENFILENAMEW DialogSetup(wchar_t *file, const wchar_t *title, const wchar_t *filter,
+                                 const wchar_t *defExt)
 {
     OPENFILENAMEW ofn;
     memset(&ofn, 0, sizeof ofn);
     ofn.lStructSize = sizeof ofn;
     ofn.hwndOwner   = GetActiveWindow();   // la ventana de Entia (el diálogo queda encima)
-    ofn.lpstrFilter = FILTER;
+    ofn.lpstrFilter = filter;
     ofn.lpstrFile   = file;
     ofn.nMaxFile    = WIDE_MAX;
     ofn.lpstrTitle  = title;
-    ofn.lpstrDefExt = L"entia";
+    ofn.lpstrDefExt = defExt;
     return ofn;
 }
 
-bool PlatformSaveDialog(const char *suggested, char *out, int outSize)
+bool PlatformSaveDialog(const char *title, const char *ext, const char *description,
+                        const char *suggested, char *out, int outSize)
 {
-    wchar_t file[WIDE_MAX] = L"";
+    wchar_t file[WIDE_MAX] = L"", wideTitle[200], filter[400], wideExt[16];
     if (suggested != NULL) ToWide(suggested, file, WIDE_MAX);
+    ToWide(title, wideTitle, 200);
+    ToWide(ext, wideExt, 16);
+    BuildFilter(description, ext, filter, 400);
 
-    OPENFILENAMEW ofn = DialogSetup(file, L"Guardar diagrama");
+    OPENFILENAMEW ofn = DialogSetup(file, wideTitle, filter, wideExt);
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (!GetSaveFileNameW(&ofn) || !ToUtf8(file, out, outSize)) return false;
-    EnsureExtension(out, outSize);
+    EnsureExtension(out, outSize, ext);
     return true;
 }
 
 bool PlatformOpenDialog(char *out, int outSize)
 {
-    wchar_t file[WIDE_MAX] = L"";
-    OPENFILENAMEW ofn = DialogSetup(file, L"Abrir diagrama");
+    wchar_t file[WIDE_MAX] = L"", filter[400];
+    BuildFilter("Diagramas de Entia", "entia", filter, 400);
+    OPENFILENAMEW ofn = DialogSetup(file, L"Abrir diagrama", filter, L"entia");
     ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     return GetOpenFileNameW(&ofn) && ToUtf8(file, out, outSize);
 }
@@ -129,15 +151,20 @@ static int RunAndRead(const char *command, char *out, int outSize)
     return pclose(pipe);
 }
 
-bool PlatformSaveDialog(const char *suggested, char *out, int outSize)
+bool PlatformSaveDialog(const char *title, const char *ext, const char *description,
+                        const char *suggested, char *out, int outSize)
 {
-    char quoted[PLATFORM_PATH_MAX * 2] = "''", command[PLATFORM_PATH_MAX * 3];
+    char quoted[PLATFORM_PATH_MAX * 2] = "''", quotedTitle[400], filter[300], quotedFilter[700];
+    char command[PLATFORM_PATH_MAX * 4];
     if (suggested != NULL) ShellQuote(suggested, quoted, sizeof quoted);
+    ShellQuote(title, quotedTitle, sizeof quotedTitle);
+    snprintf(filter, sizeof filter, "%s | *.%s", description, ext);
+    ShellQuote(filter, quotedFilter, sizeof quotedFilter);
     snprintf(command, sizeof command,
-             "zenity --file-selection --save --confirm-overwrite --title='Guardar diagrama' "
-             "--file-filter='Diagramas de Entia | *.entia' --filename=%s 2>/dev/null", quoted);
+             "zenity --file-selection --save --confirm-overwrite --title=%s "
+             "--file-filter=%s --filename=%s 2>/dev/null", quotedTitle, quotedFilter, quoted);
     if (RunAndRead(command, out, outSize) != 0 || out[0] == '\0') return false;
-    EnsureExtension(out, outSize);
+    EnsureExtension(out, outSize, ext);
     return true;
 }
 

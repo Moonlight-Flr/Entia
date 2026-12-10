@@ -20,6 +20,7 @@ typedef enum {
     RB_DOUBLE, RB_ARROW, RB_ORTHO,            // Conexión
     RB_GRID, RB_MAGNET, RB_SHRINK,            // Preferencias de edición
     RB_NEW, RB_OPEN, RB_SAVE, RB_SAVE_AS,     // Pestaña Archivo
+    RB_EXPORT_PDF, RB_PNG_HD, RB_PNG_FULLHD, RB_PNG_2K,
     RB_COUNT
 } RibbonItem;
 

@@ -19,9 +19,12 @@ typedef enum {
     ASK_CANCEL     // no hacer nada (seguir con el diagrama)
 } AskResult;
 
-// Ventana "Guardar como". 'suggested' es el nombre propuesto (puede ser NULL).
-// Devuelve false si el usuario cancela. La ruta siempre termina en ".entia"
-bool      PlatformSaveDialog(const char *suggested, char *out, int outSize);
+// Ventana "Guardar como" para un tipo de archivo: 'ext' sin punto ("entia", "png", "pdf") y
+// 'description' para el filtro ("Diagramas de Entia"). 'suggested' es la ruta o el nombre
+// propuesto (puede ser NULL). Devuelve false si el usuario cancela.
+// La ruta siempre termina en ".ext"
+bool      PlatformSaveDialog(const char *title, const char *ext, const char *description,
+                             const char *suggested, char *out, int outSize);
 
 // Ventana "Abrir". Devuelve false si el usuario cancela
 bool      PlatformOpenDialog(char *out, int outSize);

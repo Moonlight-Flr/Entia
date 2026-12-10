@@ -37,4 +37,7 @@ bool FileStateOpen(FileState *fs, Document *doc);
 // Tras abrir y reiniciar el historial: el estado actual pasa a ser el "guardado"
 void FileStateOpened(FileState *fs, const History *history);
 
+// Ruta propuesta para exportar: la del diagrama con otra extensión (o "Diagrama.ext")
+void FileStateSuggestPath(const FileState *fs, const char *ext, char *out, size_t size);
+
 #endif

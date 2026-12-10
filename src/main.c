@@ -23,7 +23,10 @@
 #include "settings.h"
 #include "filestate.h"
 #include "appwindow.h"
+#include "export.h"
 
+#define NOTICE_SECONDS        5.0    // tiempo que se ve el aviso tras guardar o exportar
+#define NOTICE_FADE           0.35   // segundos que tarda en aparecer y en desvanecerse
 #define CONN_DOUBLE_CLICK_HIT 6.0f   // distancia para hacer doble clic sobre una línea (píxeles)
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
@@ -74,6 +77,34 @@ static void StartFreshSession(History *history, const Document *doc, Selection *
     PlacementCancel(placement);
     ConnectToolCancel(connectTool);
     CanvasViewFit(view, canvas, PageGetSize(doc->page));
+}
+
+// Exportar: pregunta dónde (proponiendo el nombre del diagrama) y escribe el archivo.
+// 'pngWidth' = 0 para PDF. Devuelve el mensaje para la barra de estado
+static void ExportDiagram(const Document *doc, const FileState *file, int pngWidth,
+                          char *notice, size_t noticeSize)
+{
+    const char *ext = (pngWidth > 0) ? "png" : "pdf";
+    char suggested[PLATFORM_PATH_MAX], path[PLATFORM_PATH_MAX];
+    FileStateSuggestPath(file, ext, suggested, sizeof suggested);
+
+    bool chosen = (pngWidth > 0)
+        ? PlatformSaveDialog("Exportar imagen PNG", "png", "Imagen PNG", suggested, path, sizeof path)
+        : PlatformSaveDialog("Exportar a PDF", "pdf", "Documento PDF", suggested, path, sizeof path);
+    if (!chosen) return;
+
+    bool ok = (pngWidth > 0) ? ExportPng(doc, path, pngWidth) : ExportPdf(doc, path);
+    if (!ok) {
+        char message[PLATFORM_PATH_MAX + 200];
+        snprintf(message, sizeof message,
+                 "No se ha podido exportar:\n%s\n\nComprueba que la carpeta existe y que el archivo "
+                 "no está abierto en otro programa.", path);
+        PlatformShowError(message);
+        return;
+    }
+    const char *name = path;
+    for (const char *p = path; *p; p++) if (*p == '/' || *p == '\\') name = p + 1;
+    snprintf(notice, noticeSize, "Exportado: %s", name);
 }
 
 // Título de la ventana: "Entia - Nombre" (con * si hay cambios sin guardar).
@@ -142,6 +173,10 @@ int main(void)
     // Archivo del diagrama (aún sin guardar)
     FileState file;
     FileStateReset(&file, &history);
+
+    // Aviso temporal en la barra de estado (por ejemplo, "Exportado: ...")
+    char   notice[300] = "";
+    double noticeUntil = 0.0;
 
     // Al arrancar, la hoja entera se ajusta al espacio disponible
     Layout L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), panelW);
@@ -237,6 +272,7 @@ int main(void)
             if (IsKeyPressed(KEY_N)) fileAction = RB_NEW;
             if (IsKeyPressed(KEY_O)) fileAction = RB_OPEN;
             if (IsKeyPressed(KEY_S)) fileAction = shift ? RB_SAVE_AS : RB_SAVE;
+            if (IsKeyPressed(KEY_E)) fileAction = RB_EXPORT_PDF;
         }
 
         // Pestañas del menú (Archivo / Inicio / Opciones)
@@ -250,8 +286,7 @@ int main(void)
 
         {
             RibbonAction act = RibbonUpdate(&ribbon, L.ribbon, activeTab, &ribbonState);
-            if (act.item == RB_NEW || act.item == RB_OPEN || act.item == RB_SAVE || act.item == RB_SAVE_AS)
-                fileAction = act.item;
+            if (act.item >= RB_NEW && act.item <= RB_PNG_2K) fileAction = act.item;
             switch (act.item) {
                 case RB_UNDO:
                 case RB_REDO:
@@ -293,8 +328,27 @@ int main(void)
         if (fileAction != RB_NONE) {
             SettlePendingEdits(&editor, &doc, &history);
             switch (fileAction) {
-                case RB_SAVE:    FileStateSave(&file, &doc, &history, false); break;
-                case RB_SAVE_AS: FileStateSave(&file, &doc, &history, true);  break;
+                case RB_SAVE:
+                case RB_SAVE_AS:
+                    if (FileStateSave(&file, &doc, &history, fileAction == RB_SAVE_AS)) {
+                        char name[256];
+                        FileStateName(&file, name, sizeof name);
+                        snprintf(notice, sizeof notice, "Guardado: %s.entia", name);
+                        noticeUntil = GetTime() + NOTICE_SECONDS;
+                    }
+                    break;
+                case RB_EXPORT_PDF:
+                case RB_PNG_HD:
+                case RB_PNG_FULLHD:
+                case RB_PNG_2K: {
+                    int width = (fileAction == RB_PNG_HD)     ? EXPORT_PNG_HD
+                              : (fileAction == RB_PNG_FULLHD) ? EXPORT_PNG_FULLHD
+                              : (fileAction == RB_PNG_2K)     ? EXPORT_PNG_2K : 0;
+                    notice[0] = '\0';
+                    ExportDiagram(&doc, &file, width, notice, sizeof notice);
+                    if (notice[0] != '\0') noticeUntil = GetTime() + NOTICE_SECONDS;
+                    break;
+                }
                 case RB_NEW:
                     if (FileStateConfirmDiscard(&file, &doc, &history)) {
                         DocFree(&doc);
@@ -423,8 +477,10 @@ int main(void)
         SetCursorIfChanged(cursor);
 
         // Texto de la barra de estado
-        char status[200];
-        if (editor.active)
+        char status[320];
+        if (GetTime() < noticeUntil)
+            snprintf(status, sizeof status, "%s", notice);
+        else if (editor.active)
             snprintf(status, sizeof status,
                      "Escribiendo  ·  Enter para terminar  ·  Mayús+Enter: nueva línea  ·  Doble clic: palabra  ·  Triple clic: todo  ·  Esc para cancelar");
         else if (ConnectToolIsArmed(&connectTool))
@@ -476,6 +532,14 @@ int main(void)
             ConnectToolDraw(&connectTool, L.canvas, &view, &doc);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view), status, &zoomInput);
             PlacementDrawPreview(&placement, L.canvas, &view, &doc);   // encima de todo
+            // Aviso de "Guardado" o "Exportado": aparece y se desvanece suavemente
+            double left = noticeUntil - GetTime(), shown = NOTICE_SECONDS - left;
+            if (left > 0.0) {
+                double fadeIn  = (shown < NOTICE_FADE) ? shown / NOTICE_FADE : 1.0;
+                double fadeOut = (left  < NOTICE_FADE) ? left  / NOTICE_FADE : 1.0;
+                UiDrawToast(L.canvas, notice, (float)((fadeIn < fadeOut) ? fadeIn : fadeOut));
+            }
+
             RibbonDrawTooltip(&ribbon);   // encima de todo
 
             ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado

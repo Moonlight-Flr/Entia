@@ -4,7 +4,7 @@ Lista de trabajo con todos los atajos que tiene la app (o que tenemos reservados
 Sirve para no repetir ni pisar ninguno, y será la base de la ventana de ayuda (F1)
 y de los apartados de los menús.
 
-Última actualización: paso 14a (guardar y abrir).
+Última actualización: paso 14c (exportar).
 
 ---
 
@@ -16,6 +16,7 @@ y de los apartados de los menús.
 | Ctrl + O | Abrir un diagrama .entia |
 | Ctrl + S | Guardar (la primera vez pregunta dónde) |
 | Ctrl + Mayús + S | Guardar como |
+| Ctrl + E | Exportar a PDF |
 
 ## Herramientas
 
@@ -125,11 +126,10 @@ Previstos para pasos futuros. No usar para otra cosa.
 | F1 | Ventana de ayuda con estos atajos |
 | Ctrl + W | Cerrar pestaña |
 | Ctrl + Tab / Ctrl + Mayús + Tab | Pestaña siguiente / anterior |
-| Ctrl + E | Exportar (PDF o PNG) |
 | Flechas (fuera del texto) | Mover lo seleccionado poco a poco (con Mayús, más) |
 
 ## Teclas libres por ahora
 
 A, B, D, E, F, J, K, L, M, N, P, Q, R, S, T, U, V, W, X, Y, Z (solas, sin Ctrl). Ocupadas: C, G, H, I, O.
 
-Con Ctrl ya se usan: A, C, D, N, O, S, V, X, Y, Z, 0 (y reservadas: E, W, Tab).
+Con Ctrl ya se usan: A, C, D, E, N, O, S, V, X, Y, Z, 0 (y reservadas: W, Tab).

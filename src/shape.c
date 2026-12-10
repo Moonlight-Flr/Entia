@@ -249,11 +249,11 @@ void ShapeDrawGeometry(ShapeType type, Rectangle b, float rotation,
     switch (type) {
         case SHAPE_ENTITY:
         case SHAPE_WEAK_ENTITY:
-            DrawRectangleRec(b, fill);
-            DrawRectangleLinesEx(b, lineWidth, stroke);
+            GfxFillRect(b, fill);
+            GfxStrokeRect(b, lineWidth, stroke);
             if (type == SHAPE_WEAK_ENTITY) {
                 Rectangle inner = { b.x + gap, b.y + gap, b.width - 2 * gap, b.height - 2 * gap };
-                DrawRectangleLinesEx(inner, lineWidth, stroke);
+                GfxStrokeRect(inner, lineWidth, stroke);
             }
             break;
 
@@ -428,13 +428,13 @@ void ShapeDraw(const Shape *s)
         const TextLine *l = &layout.lines[i];
         memcpy(line, s->text + l->start, (size_t)l->length);
         line[l->length] = '\0';
-        DrawDocText(line, l->x, l->y, layout.fontSize, layout.bold, COL_SHAPE_TEXT);
+        GfxText(line, l->x, l->y, layout.fontSize, layout.bold, COL_SHAPE_TEXT);
 
         // Subrayado: clave primaria (continuo) o discriminador (discontinuo)
         float uy = l->y + layout.fontSize + 1.0f;
         Vector2 a = { l->x, uy }, b = { l->x + l->width, uy };
         if (s->underline == UNDERLINE_SOLID)
-            DrawLineEx(a, b, 1.0f, COL_SHAPE_TEXT);
+            GfxLine(a, b, 1.0f, COL_SHAPE_TEXT);
         else if (s->underline == UNDERLINE_DASHED)
             GfxDashedLine(a, b, 1.0f, 4.0f, 3.0f, COL_SHAPE_TEXT);
     }

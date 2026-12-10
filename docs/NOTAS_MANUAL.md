@@ -90,3 +90,12 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - Al cerrar la ventana, abrir otro diagrama o crear uno nuevo con cambios sin guardar, Entia
   pregunta si se guardan (Sí = guardar, No = descartar, Cancelar = seguir donde estaba).
 - Si un archivo está dañado, se abre lo que se pueda leer y se omite lo demás.
+
+## Exportar
+- **PDF** (Ctrl+E): vectorial, se ve nítido a cualquier tamaño y se imprime perfecto. Usa la
+  letra Helvetica, que tiene las mismas medidas que la del diagrama (Arimo).
+- **PNG**: imagen de 1280 (HD), 1920 (Full HD) o 2560 (2K) píxeles de ancho; el alto sale
+  proporcional a la hoja.
+- Solo se exporta la hoja con el diagrama: sin rejilla, selección ni marcas de edición.
+- Al guardar o exportar aparece un aviso abajo en el lienzo durante unos segundos.
+- En PDF, los pocos caracteres que Helvetica no tiene (por ejemplo, flechas ← →) salen como "?".

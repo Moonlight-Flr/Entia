@@ -71,6 +71,10 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_OPEN]         = { KIND_BIG,   false, "Abrir",     "Abrir un diagrama .entia (Ctrl+O)" },
     [RB_SAVE]         = { KIND_BIG,   false, "Guardar",   "Guardar (Ctrl+S)" },
     [RB_SAVE_AS]      = { KIND_BIG,   false, "Guardar como", "Guardar con otro nombre o en otra carpeta (Ctrl+Mayús+S)" },
+    [RB_EXPORT_PDF]   = { KIND_BIG,   false, "PDF",       "Exportar a PDF vectorial: se ve nítido a cualquier tamaño (Ctrl+E)" },
+    [RB_PNG_HD]       = { KIND_SMALL, false, "PNG HD",      "Exportar imagen PNG de 1280 píxeles de ancho" },
+    [RB_PNG_FULLHD]   = { KIND_SMALL, false, "PNG Full HD", "Exportar imagen PNG de 1920 píxeles de ancho" },
+    [RB_PNG_2K]       = { KIND_SMALL, false, "PNG 2K",      "Exportar imagen PNG de 2560 píxeles de ancho" },
 };
 
 // ¿Está disponible el botón? ¿Está marcado?
@@ -109,7 +113,11 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_NEW:
         case RB_OPEN:
         case RB_SAVE:
-        case RB_SAVE_AS:      *enabled = true; break;
+        case RB_SAVE_AS:
+        case RB_EXPORT_PDF:
+        case RB_PNG_HD:
+        case RB_PNG_FULLHD:
+        case RB_PNG_2K:       *enabled = true; break;
         default:              *enabled = false; break;
     }
 }
@@ -207,6 +215,9 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
         Separator(&c);
         Big(&c, RB_SAVE);
         Big(&c, RB_SAVE_AS);
+        Separator(&c);
+        Big(&c, RB_EXPORT_PDF);
+        SmallColumn(&c, (RibbonItem[]){ RB_PNG_HD, RB_PNG_FULLHD, RB_PNG_2K }, 3);
         return;
     }
     if (tab != RIBBON_TAB_HOME) return;   // Opciones: aún vacía
@@ -469,6 +480,24 @@ static void FloppyIcon(Rectangle b, bool saveAs, Color col)
     }
 }
 
+static void PdfIcon(Rectangle b, Color col)
+{
+    Vector2 p[5] = { { b.x + 4, b.y + 1 }, { b.x + 13, b.y + 1 }, { b.x + 18, b.y + 6 },
+                     { b.x + 18, b.y + 21 }, { b.x + 4, b.y + 21 } };
+    GfxStrokePolygon(p, 5, 1.4f, col);
+    DrawRectangleRec((Rectangle){ b.x + 1, b.y + 10, 17, 8 }, col);
+    DrawUiText("PDF", b.x + 2.5f, b.y + 10.5f, 8, COL_PANEL);
+}
+
+static void PictureIcon(Rectangle b, Color col)
+{
+    // Marco con una montaña y un sol (imagen)
+    DrawRectangleLinesEx((Rectangle){ b.x + 1, b.y + 2, 14, 12 }, 1.1f, col);
+    Vector2 m[3] = { { b.x + 2.5f, b.y + 12.5f }, { b.x + 7, b.y + 7 }, { b.x + 11, b.y + 12.5f } };
+    GfxStrokePolygon(m, 3, 1.0f, col);
+    DrawCircleV((Vector2){ b.x + 11, b.y + 6 }, 1.5f, col);
+}
+
 static void GridIcon(Rectangle b, Color col)
 {
     for (int i = 0; i < 4; i++) {
@@ -535,6 +564,10 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_OPEN:      FolderIcon(box, col); break;
         case RB_SAVE:      FloppyIcon(box, false, col); break;
         case RB_SAVE_AS:   FloppyIcon(box, true, col); break;
+        case RB_EXPORT_PDF: PdfIcon(box, col); break;
+        case RB_PNG_HD:
+        case RB_PNG_FULLHD:
+        case RB_PNG_2K:    PictureIcon(box, col); break;
         case RB_MAGNET:    MagnetIcon(box, col); break;
         case RB_SHRINK:    ShrinkTextIcon(box, col); break;
         default: break;

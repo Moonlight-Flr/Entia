@@ -1,7 +1,8 @@
+#include <stdlib.h>
 #include "fonts.h"
 #include "embedded_fonts.h"
 
-#define UI_CACHE_MAX   8      // tamaños de letra de interfaz distintos que se guardan
+#define UI_CACHE_MAX  32      // tamaños de letra de interfaz distintos que se guardan
 #define DOC_BAKE_SIZE  64     // resolución a la que se prepara la fuente del diagrama
 
 // ---------- Caracteres que se preparan en cada fuente ----------
@@ -43,8 +44,14 @@ static Font UiFont(int size)
     for (int i = 0; i < uiCacheCount; i++)
         if (uiCache[i].size == size) return uiCache[i].font;
 
-    if (uiCacheCount == UI_CACHE_MAX)            // caché llena (no debería pasar):
-        return uiCache[uiCacheCount - 1].font;   // se reutiliza la última
+    // Caché llena (no debería pasar con 32): se usa la de tamaño más parecido
+    // (antes se usaba la última, aunque fuera muy distinta, y el texto salía borroso)
+    if (uiCacheCount == UI_CACHE_MAX) {
+        int best = 0;
+        for (int i = 1; i < uiCacheCount; i++)
+            if (abs(uiCache[i].size - size) < abs(uiCache[best].size - size)) best = i;
+        return uiCache[best].font;
+    }
 
     Font f = LoadEmbedded(font_inter_regular, font_inter_regular_size, size);
     SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);

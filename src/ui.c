@@ -184,3 +184,21 @@ void UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName,
 
     DrawSmallButton(zc.plus, "+", 18);
 }
+
+void UiDrawToast(Rectangle canvas, const char *text, float alpha)
+{
+    if (alpha <= 0.0f) return;
+    int   fs = 15;
+    float tw = MeasureUiText(text, fs);
+    float w  = tw + 48.0f, h = 36.0f;
+    Rectangle box = { canvas.x + (canvas.width - w) / 2, canvas.y + canvas.height - h - 18.0f, w, h };
+
+    UiDrawPanel(box, Fade((Color){ 40, 44, 52, 255 }, 0.92f * alpha), BLANK, 10.0f);
+
+    // Marca de "hecho" (✓) dibujada con dos trazos, en verde
+    Color   ok = Fade((Color){ 90, 200, 120, 255 }, alpha);
+    Vector2 a  = { box.x + 14, box.y + h / 2 }, b = { box.x + 19, box.y + h / 2 + 5 }, c = { box.x + 28, box.y + h / 2 - 6 };
+    DrawLineEx(a, b, 2.4f, ok);
+    DrawLineEx(b, c, 2.4f, ok);
+    DrawUiText(text, box.x + 36, box.y + (h - fs) / 2, fs, Fade((Color){ 245, 246, 248, 255 }, alpha));
+}
