@@ -4,7 +4,7 @@ Lista de trabajo con todos los atajos que tiene la app (o que tenemos reservados
 Sirve para no repetir ni pisar ninguno, y será la base de la ventana de ayuda (F1)
 y de los apartados de los menús.
 
-Última actualización: paso 13b (copiar, cortar, pegar y duplicar).
+Última actualización: paso 13d (rejilla y reducir letra).
 
 ---
 
@@ -58,7 +58,8 @@ y de los apartados de los menús.
 | Arrastrar el punto de giro (triángulo ES) | Girar |
 | Mayús al girar | Girar de 15° en 15° |
 | I | Activar o desactivar el imán (guías y ángulos rectos) |
-| Alt mientras se arrastra | Anular el imán en ese momento |
+| G | Mostrar u ocultar la rejilla (los centros se ajustan a ella) |
+| Alt mientras se arrastra | Anular el imán y la rejilla en ese momento |
 
 ## Conexiones (con una conexión seleccionada)
 
@@ -118,11 +119,10 @@ Previstos para pasos futuros. No usar para otra cosa.
 | Ctrl + W | Cerrar pestaña |
 | Ctrl + Tab / Ctrl + Mayús + Tab | Pestaña siguiente / anterior |
 | Ctrl + E | Exportar (PDF o PNG) |
-| G | Mostrar u ocultar la rejilla |
 | Flechas (fuera del texto) | Mover lo seleccionado poco a poco (con Mayús, más) |
 
 ## Teclas libres por ahora
 
-A, B, D, E, F, J, K, L, M, N, P, Q, R, S, T, U, V, W, X, Y, Z (solas, sin Ctrl).
+A, B, D, E, F, J, K, L, M, N, P, Q, R, S, T, U, V, W, X, Y, Z (solas, sin Ctrl). Ocupadas: C, G, H, I, O.
 
 Con Ctrl ya se usan: A, C, D, V, X, Y, Z, 0 (y reservadas: E, N, O, S, W, Tab).

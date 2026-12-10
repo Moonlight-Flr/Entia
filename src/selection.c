@@ -303,7 +303,7 @@ static void ApplySize(Shape *s, float w, float h, Vector2 page)
 
     s->bounds = Resized(start, w, h);
     ShiftIntoPage(s, page);
-    if (BoundsInPage(s, page) && ShapeTextFitsAtMin(s, s->bounds)) return;
+    if (BoundsInPage(s, page) && ShapeTextFits(s, s->bounds)) return;
 
     // No es posible del todo: el tamaño válido más cercano (búsqueda binaria entre el de
     // antes y el pedido)
@@ -312,7 +312,7 @@ static void ApplySize(Shape *s, float w, float h, Vector2 page)
         float mid = (lo + hi) / 2;
         s->bounds = Resized(start, w0 + (w - w0) * mid, h0 + (h - h0) * mid);
         ShiftIntoPage(s, page);
-        if (BoundsInPage(s, page) && ShapeTextFitsAtMin(s, s->bounds)) lo = mid; else hi = mid;
+        if (BoundsInPage(s, page) && ShapeTextFits(s, s->bounds)) lo = mid; else hi = mid;
     }
     s->bounds = Resized(start, w0 + (w - w0) * lo, h0 + (h - h0) * lo);
     ShiftIntoPage(s, page);

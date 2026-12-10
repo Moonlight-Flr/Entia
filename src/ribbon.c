@@ -61,9 +61,12 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_SAME_SIZE]    = { KIND_SMALL, false, "Igualar",   "Igualar el tamaño al del primer símbolo seleccionado" },
     [RB_UL_SOLID]     = { KIND_SMALL, true,  "Clave",     "Subrayado continuo: clave primaria (atributos)" },
     [RB_UL_DASHED]    = { KIND_SMALL, true,  "Discrim.",  "Subrayado discontinuo: discriminador de entidad débil (atributos)" },
-    [RB_DOUBLE]       = { KIND_BIG,   true,  "Doble",     "Línea doble: participación total" },
-    [RB_ARROW]        = { KIND_BIG,   true,  "Flecha",    "Flecha: cardinalidad «a uno»" },
-    [RB_ORTHO]        = { KIND_BIG,   true,  "Ortogonal", "Solo tramos horizontales y verticales (O)" },
+    [RB_DOUBLE]       = { KIND_SMALL,  true,  "Doble",     "Línea doble: participación total" },
+    [RB_ARROW]        = { KIND_SMALL,  true,  "Flecha",    "Flecha: cardinalidad «a uno»" },
+    [RB_ORTHO]        = { KIND_SMALL,  true,  "Ortogonal", "Solo tramos horizontales y verticales (O)" },
+    [RB_GRID]         = { KIND_SMALL, true,  "Rejilla",   "Rejilla de 5 mm: los centros se ajustan a ella (G; Alt al arrastrar la anula)" },
+    [RB_MAGNET]       = { KIND_SMALL, true,  "Imán",      "Guías de alineación y ángulos rectos (I; Alt al arrastrar lo anula)" },
+    [RB_SHRINK]       = { KIND_SMALL, true,  "Reducir letra", "Al encoger un símbolo, reducir la letra (si no, el símbolo no encoge más que su texto)" },
 };
 
 // ¿Está disponible el botón? ¿Está marcado?
@@ -96,6 +99,9 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_DOUBLE:       *enabled = in->conns > 0; *active = (in->doubleLine == TRI_ON); break;
         case RB_ARROW:        *enabled = in->conns > 0; *active = (in->arrow == TRI_ON);      break;
         case RB_ORTHO:        *enabled = in->conns > 0; *active = (in->orthogonal == TRI_ON); break;
+        case RB_GRID:         *enabled = true; *active = st->grid;       break;
+        case RB_MAGNET:       *enabled = true; *active = st->magnet;     break;
+        case RB_SHRINK:       *enabled = true; *active = st->shrinkText; break;
         default:              *enabled = false; break;
     }
 }
@@ -118,16 +124,16 @@ static void FieldText(RibbonItem id, const RibbonState *st, char *out, size_t si
 
 // ---------- Colocación ----------
 
-typedef struct { Ribbon *r; float x, y; } Cursor;
+typedef struct { Ribbon *r; float x, y; } LayoutPen;
 
-static void Separator(Cursor *c)
+static void Separator(LayoutPen *c)
 {
     c->x += GROUP_GAP;
     if (c->r->separatorCount < 8) c->r->separators[c->r->separatorCount++] = c->x;
     c->x += GROUP_GAP;
 }
 
-static void Big(Cursor *c, RibbonItem id)
+static void Big(LayoutPen *c, RibbonItem id)
 {
     float w = fmaxf(BTN_MIN_W, MeasureUiText(ITEMS[id].label, LABEL_FONT) + 12.0f);
     c->r->rects[id] = (Rectangle){ c->x, c->y, w, BTN_H };
@@ -135,7 +141,7 @@ static void Big(Cursor *c, RibbonItem id)
 }
 
 // Columna de botones pequeños, uno debajo de otro, repartidos en el alto de la barra
-static void SmallColumn(Cursor *c, const RibbonItem *ids, int count)
+static void SmallColumn(LayoutPen *c, const RibbonItem *ids, int count)
 {
     float w = 0.0f;
     for (int i = 0; i < count; i++)
@@ -148,7 +154,7 @@ static void SmallColumn(Cursor *c, const RibbonItem *ids, int count)
 
 // Letra:   [−] [14] [+]
 //          [Aa A todos]
-static void FontBlock(Cursor *c)
+static void FontBlock(LayoutPen *c)
 {
     Ribbon *r = c->r;
     float x = c->x, y = c->y + 4.0f;
@@ -166,7 +172,7 @@ static void FontBlock(Cursor *c)
 // Tamaño:  An. [37,0] mm
 //          Al. [15,9] mm
 //          [Igualar]
-static void SizeBlock(Cursor *c)
+static void SizeBlock(LayoutPen *c)
 {
     Ribbon *r = c->r;
     float labelW = fmaxf(MeasureUiText("An.", LABEL_FONT), MeasureUiText("Al.", LABEL_FONT)) + 6.0f;
@@ -183,7 +189,7 @@ static void ComputeLayout(Ribbon *r, Rectangle area)
 {
     r->area = area;
     r->separatorCount = 0;
-    Cursor c = { r, area.x + 8.0f, area.y + BTN_TOP };
+    LayoutPen c = { r, area.x + 8.0f, area.y + BTN_TOP };
 
     Big(&c, RB_UNDO);
     Big(&c, RB_REDO);
@@ -202,9 +208,9 @@ static void ComputeLayout(Ribbon *r, Rectangle area)
     Separator(&c);
     SmallColumn(&c, (RibbonItem[]){ RB_UL_SOLID, RB_UL_DASHED }, 2);
     Separator(&c);
-    Big(&c, RB_DOUBLE);
-    Big(&c, RB_ARROW);
-    Big(&c, RB_ORTHO);
+    SmallColumn(&c, (RibbonItem[]){ RB_DOUBLE, RB_ARROW, RB_ORTHO }, 3);
+    Separator(&c);
+    SmallColumn(&c, (RibbonItem[]){ RB_GRID, RB_MAGNET, RB_SHRINK }, 3);
 }
 
 static RibbonItem ItemAt(const Ribbon *r, Vector2 p)
@@ -364,8 +370,11 @@ static void PasteIcon(Rectangle b, Color col)
 
 static void OrthoIcon(Rectangle b, Color col)
 {
-    Vector2 p[4] = { { b.x + 1, b.y + 17 }, { b.x + 10, b.y + 17 }, { b.x + 10, b.y + 5 }, { b.x + 21, b.y + 5 } };
-    for (int i = 0; i < 3; i++) DrawLineEx(p[i], p[i + 1], 1.5f, col);
+    // Escalón: proporcional al tamaño de la caja (sirve para iconos grandes y pequeños)
+    float w = b.width, h = b.height;
+    Vector2 p[4] = { { b.x + 0.05f * w, b.y + 0.78f * h }, { b.x + 0.48f * w, b.y + 0.78f * h },
+                     { b.x + 0.48f * w, b.y + 0.22f * h }, { b.x + 0.95f * w, b.y + 0.22f * h } };
+    for (int i = 0; i < 3; i++) DrawLineEx(p[i], p[i + 1], 1.4f, col);
 }
 
 // Iconos pequeños (caja de SMALL_ICON × SMALL_ICON)
@@ -405,6 +414,38 @@ static void SameSizeIcon(Rectangle b, Color col)
     DrawLineEx((Vector2){ b.x + 7, b.y + 9 }, (Vector2){ b.x + 9, b.y + 9 }, 1.0f, col);
 }
 
+static void GridIcon(Rectangle b, Color col)
+{
+    for (int i = 0; i < 4; i++) {
+        float t = 1.5f + i * 4.3f;
+        DrawLineEx((Vector2){ b.x + t, b.y + 1.5f }, (Vector2){ b.x + t, b.y + 14.5f }, 1.0f, col);
+        DrawLineEx((Vector2){ b.x + 1.5f, b.y + t }, (Vector2){ b.x + 14.5f, b.y + t }, 1.0f, col);
+    }
+}
+
+static void MagnetIcon(Rectangle b, Color col)
+{
+    // Imán en forma de U (de lado), con los extremos marcados
+    Vector2 c = { b.x + 7, b.y + 8 };
+    Vector2 prev = { 0 };
+    for (int i = 0; i <= 10; i++) {
+        float   a = RB_PI / 2 + RB_PI * (float)i / 10.0f;   // media vuelta por la izquierda
+        Vector2 p = { c.x + cosf(a) * 5.5f, c.y + sinf(a) * 5.5f };
+        if (i > 0) DrawLineEx(prev, p, 2.4f, col);
+        prev = p;
+    }
+    DrawLineEx((Vector2){ c.x, c.y - 5.5f }, (Vector2){ c.x + 7, c.y - 5.5f }, 2.4f, col);
+    DrawLineEx((Vector2){ c.x, c.y + 5.5f }, (Vector2){ c.x + 7, c.y + 5.5f }, 2.4f, col);
+    DrawRectangleRec((Rectangle){ c.x + 5, c.y - 7, 2.5f, 3 }, COL_PANEL);
+    DrawRectangleRec((Rectangle){ c.x + 5, c.y + 4, 2.5f, 3 }, COL_PANEL);
+}
+
+static void ShrinkTextIcon(Rectangle b, Color col)
+{
+    DrawUiText("A", b.x + 1, b.y + 1, 13, col);
+    DrawUiText("a", b.x + 9, b.y + 5, 9, col);
+}
+
 static void UnderlineIcon(Rectangle b, bool dashed, Color col)
 {
     float w = MeasureUiText("abc", 11);
@@ -434,6 +475,9 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_DOUBLE:    ConnKindDrawIcon(CONN_KIND_DOUBLE, box, col); break;
         case RB_ARROW:     ConnKindDrawIcon(CONN_KIND_ARROW, box, col);  break;
         case RB_ORTHO:     OrthoIcon(box, col); break;
+        case RB_GRID:      GridIcon(box, col); break;
+        case RB_MAGNET:    MagnetIcon(box, col); break;
+        case RB_SHRINK:    ShrinkTextIcon(box, col); break;
         default: break;
     }
 }

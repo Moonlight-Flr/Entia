@@ -19,6 +19,7 @@
 #include "connecttool.h"
 #include "ribbon.h"
 #include "clipboard.h"
+#include "settings.h"
 
 #define CONN_DOUBLE_CLICK_HIT 6.0f   // distancia para hacer doble clic sobre una línea (píxeles)
 
@@ -44,6 +45,9 @@ static RibbonState MakeRibbonState(const History *history, Tool tool, const Sele
     st.canPaste     = !ClipboardIsEmpty(clipboard);
     st.docShapes    = doc->count;
     st.docConns     = doc->connCount;
+    st.grid         = SettingsGet()->grid;
+    st.magnet       = SettingsGet()->magnet;
+    st.shrinkText   = SettingsGet()->shrinkText;
     SelGetInfo(sel, doc, &st.info);
     return st;
 }
@@ -52,7 +56,7 @@ int main(void)
 {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
     InitWindow(1280, 720, "Entia - Sin título");
-    SetWindowMinSize(990, 560);   // lo justo para que quepan todos los botones de Inicio
+    SetWindowMinSize(1060, 560);   // lo justo para que quepan todos los botones de Inicio
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);   // Esc no cierra la app
     FontsLoad();
@@ -159,7 +163,10 @@ int main(void)
 
         // I: activar o desactivar el imán (guías de alineación y ángulos rectos).
         // Más adelante este interruptor irá en la pestaña Opciones
-        if (!typing && !ctrl && IsKeyPressed(KEY_I)) selectTool.magnet = !selectTool.magnet;
+        if (!typing && !ctrl && IsKeyPressed(KEY_I)) SettingsGet()->magnet = !SettingsGet()->magnet;
+
+        // G: mostrar u ocultar la rejilla (con ella, los centros se ajustan a sus puntos)
+        if (!typing && !ctrl && IsKeyPressed(KEY_G)) SettingsGet()->grid = !SettingsGet()->grid;
 
         // Ctrl+C copiar · Ctrl+X cortar · Ctrl+V pegar · Ctrl+D duplicar
         // (mientras se escribe, Ctrl+C/X/V son del texto: los gestiona el editor)
@@ -215,6 +222,9 @@ int main(void)
                 case RB_DOUBLE:     SelToggleDoubleLine(&selection, &doc); break;
                 case RB_ARROW:      SelToggleArrow(&selection, &doc); break;
                 case RB_ORTHO:      SelToggleOrthogonal(&selection, &doc); break;
+                case RB_GRID:       SettingsGet()->grid       = !SettingsGet()->grid;       break;
+                case RB_MAGNET:     SettingsGet()->magnet     = !SettingsGet()->magnet;     break;
+                case RB_SHRINK:     SettingsGet()->shrinkText = !SettingsGet()->shrinkText; break;
                 default: break;
             }
         } else if (RibbonIsTyping(&ribbon)) {
@@ -353,8 +363,9 @@ int main(void)
                      selection.count);
         else
             snprintf(status, sizeof status,
-                     "Herramienta: %s  ·  Imán: %s (I; Alt al arrastrar lo anula)  ·  Ctrl+Z deshacer  ·  Ctrl+Y rehacer",
-                     (tool == TOOL_HAND) ? "Mano (H)" : "Cursor (C)", selectTool.magnet ? "sí" : "no");
+                     "Herramienta: %s  ·  Imán: %s (I)  ·  Rejilla: %s (G)  ·  Alt al arrastrar los anula  ·  Ctrl+Z deshacer  ·  Ctrl+Y rehacer",
+                     (tool == TOOL_HAND) ? "Mano (H)" : "Cursor (C)",
+                     SettingsGet()->magnet ? "sí" : "no", SettingsGet()->grid ? "sí" : "no");
 
         // La barra se dibuja con el estado ya actualizado (tras deshacer, borrar...)
         ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard);

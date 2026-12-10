@@ -73,9 +73,10 @@ bool        ShapeHasEditableText(const Shape *s);
 // tamaño de letra, se usa uno más pequeño (como mínimo SHAPE_MIN_FONT)
 void        ShapeLayoutText(const Shape *s, TextLayout *out);
 
-// ¿Cabría el texto del símbolo en la caja 'bounds' con la letra mínima?
-// (sirve para impedir encoger el símbolo más de la cuenta)
-bool        ShapeTextFitsAtMin(const Shape *s, Rectangle bounds);
+// ¿Cabría el texto del símbolo en la caja 'bounds'? Sirve para impedir encoger el símbolo
+// más de la cuenta. Con "Reducir letra al encoger" activado se comprueba con la letra mínima
+// (la letra se reduce); si no, con su propio tamaño de letra (el símbolo deja de encoger antes)
+bool        ShapeTextFits(const Shape *s, Rectangle bounds);
 
 // Agranda el símbolo (manteniendo su proporción y su centro) hasta que su texto quepa
 // con su tamaño de letra, sin salirse de la hoja

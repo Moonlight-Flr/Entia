@@ -69,3 +69,15 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - Cada símbolo conserva su centro. Si el tamaño pedido no cabe en la hoja o deja el texto sin
   sitio (incluso con la letra mínima), se queda en el tamaño posible más cercano.
 - **Igualar** da a todos los seleccionados el tamaño del **primero que se seleccionó**.
+
+## Rejilla
+- **G** o el botón **Rejilla**: muestra una rejilla de 5 mm (más marcada cada 10 mm). Solo se
+  ve en pantalla; no aparece al exportar.
+- Con la rejilla activa, el **centro** de lo que se mueve o se coloca cae en un punto de la
+  rejilla (también los dobleces). Mientras tanto, las guías de alineación no actúan.
+- **Alt** mientras se arrastra: se mueve libre, sin rejilla ni imán.
+
+## Reducir letra al encoger
+- **Desactivado** (por defecto): al encoger un símbolo, su letra no cambia; el símbolo no se
+  puede hacer más pequeño de lo que necesita su texto.
+- **Activado**: al encoger, la letra se reduce para que el texto quepa (hasta un mínimo de 6).

@@ -1,6 +1,7 @@
 #include <math.h>
 #include <string.h>
 #include "shape.h"
+#include "settings.h"
 #include "gfx.h"
 #include "fonts.h"
 #include "theme.h"
@@ -372,11 +373,12 @@ void ShapeLayoutText(const Shape *s, TextLayout *out)
     }
 }
 
-bool ShapeTextFitsAtMin(const Shape *s, Rectangle bounds)
+bool ShapeTextFits(const Shape *s, Rectangle bounds)
 {
     if (!ShapeHasEditableText(s)) return true;
     TextLayout layout;
-    return FitsAt(s, bounds, SHAPE_MIN_FONT, &layout);
+    float size = SettingsGet()->shrinkText ? SHAPE_MIN_FONT : s->fontSize;
+    return FitsAt(s, bounds, size, &layout);
 }
 
 void ShapeGrowToFitText(Shape *s, Vector2 page)

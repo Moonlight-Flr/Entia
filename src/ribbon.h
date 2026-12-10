@@ -18,6 +18,7 @@ typedef enum {
     RB_WIDTH_FIELD, RB_HEIGHT_FIELD, RB_SAME_SIZE,             // Tamaño
     RB_UL_SOLID, RB_UL_DASHED,                // Subrayado
     RB_DOUBLE, RB_ARROW, RB_ORTHO,            // Conexión
+    RB_GRID, RB_MAGNET, RB_SHRINK,            // Preferencias de edición
     RB_COUNT
 } RibbonItem;
 
@@ -31,6 +32,9 @@ typedef struct {
     int     docShapes;     // símbolos que hay en el diagrama
     int     docConns;      // conexiones que hay en el diagrama
     SelInfo info;          // resumen de lo seleccionado
+    bool    grid;          // preferencias de edición activas
+    bool    magnet;
+    bool    shrinkText;
 } RibbonState;
 
 // Botón pulsado en este fotograma (item = RB_NONE si ninguno).

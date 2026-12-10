@@ -42,7 +42,6 @@ typedef struct {
     int        lastEndIndex;         // último extremo pulsado (para el doble clic que lo suelta)
     double     lastEndTime;
     Vector2    labelGrab;            // del ratón al centro de la etiqueta al pulsarla
-    bool       magnet;               // imán activado (guías, ángulos rectos). Alt lo anula al arrastrar
     bool       guideOn[2];           // guías visibles al mover: [0] vertical, [1] horizontal
     Vector2    guide[2][2];          // extremos de cada guía
     int        segIndex;             // tramo que se mueve en paralelo

@@ -3,6 +3,7 @@
 #include "selectiontool.h"
 #include "theme.h"
 #include "gfx.h"
+#include "settings.h"
 
 #define DRAG_THRESHOLD    4.0f    // píxeles de pantalla para que un clic pase a ser arrastre
 #define SELECT_PADDING    4.0f    // separación del marco de selección (píxeles de pantalla)
@@ -220,10 +221,11 @@ static bool FitsInPage(const Shape *s, Vector2 page)
     return RectContains((Rectangle){ 0, 0, page.x, page.y }, ShapeVisualBounds(s));
 }
 
-// Un tamaño es válido si el símbolo queda dentro de la hoja y su texto cabe (con la letra mínima)
+// Un tamaño es válido si el símbolo queda dentro de la hoja y su texto cabe
+// (con la letra mínima o con la suya, según "Reducir letra al encoger")
 static bool SizeIsValid(const Shape *s, Vector2 page)
 {
-    return FitsInPage(s, page) && ShapeTextFitsAtMin(s, s->bounds);
+    return FitsInPage(s, page) && ShapeTextFits(s, s->bounds);
 }
 
 // Redimensiona según la posición del ratón. Esquinas: proporcional. Lados: solo esa medida.
@@ -383,6 +385,22 @@ static void SnapGroupMove(SelectionTool *t, const Selection *sel, const Document
     }
 }
 
+// Rejilla: el centro del símbolo que se arrastra (el que se pulsó) cae en un punto de la
+// rejilla; los demás seleccionados se mueven lo mismo. El grupo no sale de la hoja
+static void SnapGroupToGrid(SelectionTool *t, const Document *doc, Vector2 *wanted, Rectangle g, Vector2 page)
+{
+    t->guideOn[0] = t->guideOn[1] = false;
+    int index = DocFindById(doc, t->pressedId);
+    if (index < 0) return;
+
+    // Centro del símbolo antes de empezar a mover (ahora está desplazado 'applied')
+    Rectangle b = doc->shapes[index].bounds;
+    Vector2 start  = { b.x + b.width / 2 - t->applied.x, b.y + b.height / 2 - t->applied.y };
+    Vector2 target = GridSnap((Vector2){ start.x + wanted->x, start.y + wanted->y });
+    wanted->x = Clampf(target.x - start.x, -g.x, page.x - (g.x + g.width));
+    wanted->y = Clampf(target.y - start.y, -g.y, page.y - (g.y + g.height));
+}
+
 // Mueve el tramo que se arrastra (en paralelo). Si el imán está activo, se ajusta para pasar
 // por el centro de los símbolos que une. Si el desplazamiento no es posible entero (la línea
 // dejaría de tocar un símbolo), se queda en el límite
@@ -479,7 +497,6 @@ void SelectionToolInit(SelectionTool *t)
     t->lastEndIndex       = -1;
     t->lastEndTime        = -1.0;
     t->labelGrab          = (Vector2){ 0, 0 };
-    t->magnet             = true;
     t->guideOn[0]         = t->guideOn[1] = false;
     t->segIndex           = -1;
     t->segCount           = 0;
@@ -554,8 +571,11 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
     bool     shift    = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT);
     bool     ctrl     = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
     bool     additive = shift || ctrl;
-    // Imán (guías, ángulos rectos...): activado en las opciones y sin mantener Alt
-    bool     magnet   = t->magnet && !IsKeyDown(KEY_LEFT_ALT) && !IsKeyDown(KEY_RIGHT_ALT);
+    // Imán (guías, ángulos rectos...) y rejilla: activados en las preferencias y sin mantener Alt.
+    // Con la rejilla activa, lo que se mueve se ajusta a ella y las guías no actúan
+    bool     override = SettingsSnapOverride();
+    bool     grid     = SettingsGet()->grid && !override;
+    bool     magnet   = SettingsGet()->magnet && !override;
     float    snap     = magnet ? SNAP_DISTANCE * px : 0.0f;
 
     // ---- 1) Pulsar sobre el lienzo ----
@@ -666,7 +686,8 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
                 Clampf(world.x - t->pressWorld.x, -g.x, page.x - (g.x + g.width)),
                 Clampf(world.y - t->pressWorld.y, -g.y, page.y - (g.y + g.height)),
             };
-            SnapGroupMove(t, sel, doc, &wanted, snap, g, page);
+            if (grid) SnapGroupToGrid(t, doc, &wanted, g, page);
+            else      SnapGroupMove(t, sel, doc, &wanted, snap, g, page);
             SelMove(sel, doc, (Vector2){ wanted.x - t->applied.x, wanted.y - t->applied.y });
             t->applied = wanted;
         }
@@ -685,8 +706,8 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
         }
         if (conn != NULL && t->mode == SELECT_BENDING &&
             t->bendIndex >= 0 && t->bendIndex < conn->pointCount) {
-            conn->points[t->bendIndex] = ClampToPage(world, page);
-            DocConnectionSnapBend(doc, conn, t->bendIndex, snap);
+            conn->points[t->bendIndex] = ClampToPage(grid ? GridSnap(world) : world, page);
+            if (!grid) DocConnectionSnapBend(doc, conn, t->bendIndex, snap);
         }
 
         // Mover un tramo en paralelo: al empezar, la conexión se "materializa" (extremos fijados

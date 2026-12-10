@@ -3,6 +3,7 @@
 #include "fonts.h"
 #include "theme.h"
 #include "scroll.h"
+#include "settings.h"
 
 #define ZOOM_MIN          0.10f
 #define ZOOM_MAX          4.00f
@@ -181,6 +182,27 @@ void CanvasDrawLabel(const Document *doc, const Connection *c, Color color)
     }
 }
 
+// Rejilla sobre la hoja: líneas suaves cada GRID_STEP_MM y algo más marcadas cada el doble.
+// Si con el zoom actual quedarían demasiado juntas, solo se dibujan las marcadas (o ninguna)
+static void CanvasDrawGrid(Vector2 page, float zoom)
+{
+    const Color minor = { 235, 238, 243, 255 }, major = { 218, 223, 231, 255 };
+    float step = GridStep(), px = 1.0f / zoom;
+    bool  showMinor = step * zoom >= 8.0f, showMajor = 2.0f * step * zoom >= 8.0f;
+    if (!showMajor) return;
+
+    for (int i = 1; i * step < page.x; i++) {
+        bool isMajor = (i % 2 == 0);
+        if (!isMajor && !showMinor) continue;
+        DrawLineEx((Vector2){ i * step, 0 }, (Vector2){ i * step, page.y }, px, isMajor ? major : minor);
+    }
+    for (int i = 1; i * step < page.y; i++) {
+        bool isMajor = (i % 2 == 0);
+        if (!isMajor && !showMinor) continue;
+        DrawLineEx((Vector2){ 0, i * step }, (Vector2){ page.x, i * step }, px, isMajor ? major : minor);
+    }
+}
+
 void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
 {
     Vector2 ps = PageGetSize(doc->page);
@@ -195,6 +217,7 @@ void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
         DrawRectangleRec((Rectangle){ 4 * px, 4 * px, ps.x, ps.y }, (Color){ 0, 0, 0, 30 });
         DrawRectangleRec(sheet, COL_PAGE);
         DrawRectangleLinesEx(sheet, px, COL_PANEL_BORDER);
+        if (SettingsGet()->grid) CanvasDrawGrid(ps, v->zoom);   // solo en pantalla, nunca al exportar
 
         // Conexiones (debajo de los símbolos)
         for (int i = 0; i < doc->connCount; i++)

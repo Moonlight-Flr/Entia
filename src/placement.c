@@ -1,5 +1,6 @@
 #include <stddef.h>
 #include "placement.h"
+#include "settings.h"
 #include "palette.h"
 #include "theme.h"
 
@@ -24,6 +25,8 @@ static int CurrentIndex(const Placement *p)
 // (si se suelta fuera, se lleva al punto más cercano dentro)
 static Vector2 CenterInsidePage(ShapeType type, Vector2 world, Vector2 pageSize)
 {
+    // Con la rejilla activa (y sin Alt), el centro cae en un punto de la rejilla
+    if (SettingsGet()->grid && !SettingsSnapOverride()) world = GridSnap(world);
     Vector2 size = ShapeDefaultSize(type);
     return (Vector2){
         Clampf(world.x, size.x / 2, pageSize.x - size.x / 2),
