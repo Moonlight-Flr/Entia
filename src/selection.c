@@ -85,7 +85,7 @@ bool SelBounds(const Selection *sel, const Document *doc, Rectangle *out)
         int index = DocFindById(doc, sel->ids[i]);
         if (index < 0) continue;
 
-        Rectangle b = doc->shapes[index].bounds;
+        Rectangle b = ShapeVisualBounds(&doc->shapes[index]);
         if (!found) {
             x0 = b.x; y0 = b.y; x1 = b.x + b.width; y1 = b.y + b.height;
             found = true;

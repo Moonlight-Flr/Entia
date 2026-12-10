@@ -46,6 +46,9 @@ Vector2     ShapeDefaultSize(ShapeType type);
 // Prepara un símbolo nuevo centrado en 'center'
 void        ShapeInit(Shape *s, int id, ShapeType type, Vector2 center);
 
+// Caja que ocupa realmente el símbolo en la hoja (tiene en cuenta la rotación)
+Rectangle   ShapeVisualBounds(const Shape *s);
+
 // ¿El punto (coordenadas del lienzo) está dentro de la forma del símbolo?
 bool        ShapeHitTest(const Shape *s, Vector2 point);
 

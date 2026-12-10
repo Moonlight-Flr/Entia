@@ -92,6 +92,22 @@ static void TrianglePoints(Rectangle b, float rotation, Vector2 out[3])
     }
 }
 
+Rectangle ShapeVisualBounds(const Shape *s)
+{
+    if (s->type != SHAPE_SPECIALIZATION || s->rotation == 0.0f) return s->bounds;
+
+    Vector2 t[3];
+    TrianglePoints(s->bounds, s->rotation, t);
+    float x0 = t[0].x, y0 = t[0].y, x1 = t[0].x, y1 = t[0].y;
+    for (int i = 1; i < 3; i++) {
+        if (t[i].x < x0) x0 = t[i].x;
+        if (t[i].y < y0) y0 = t[i].y;
+        if (t[i].x > x1) x1 = t[i].x;
+        if (t[i].y > y1) y1 = t[i].y;
+    }
+    return (Rectangle){ x0, y0, x1 - x0, y1 - y0 };
+}
+
 bool ShapeHitTest(const Shape *s, Vector2 p)
 {
     Rectangle b  = s->bounds;

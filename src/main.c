@@ -126,8 +126,11 @@ int main(void)
         bool overCanvas = CheckCollisionPointRec(mouse, L.canvas);
         int  cursor     = MOUSE_CURSOR_DEFAULT;
         if (view.panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
-        else if (SelectionToolIsMoving(&selectTool))            cursor = MOUSE_CURSOR_RESIZE_ALL;
         else if (PlacementIsActive(&placement) && overCanvas)  cursor = MOUSE_CURSOR_CROSSHAIR;
+        else if (tool == TOOL_SELECT) {
+            int c = SelectionToolCursor(&selectTool, &selection, &doc, L.canvas, &view);
+            if (c >= 0) cursor = c;
+        }
         SetCursorIfChanged(cursor);
 
         // Texto de la barra de estado

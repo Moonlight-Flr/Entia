@@ -1,8 +1,25 @@
+#include <stddef.h>
+#include <math.h>
 #include "selectiontool.h"
 #include "theme.h"
 
-#define DRAG_THRESHOLD   4.0f   // píxeles de pantalla para que un clic pase a ser arrastre
-#define SELECT_PADDING   4.0f   // separación del marco de selección (píxeles de pantalla)
+#define DRAG_THRESHOLD    4.0f    // píxeles de pantalla para que un clic pase a ser arrastre
+#define SELECT_PADDING    4.0f    // separación del marco de selección (píxeles de pantalla)
+#define HANDLE_SIZE       8.0f    // lado de los puntos de redimensionado (píxeles de pantalla)
+#define HANDLE_HIT        7.0f    // distancia para "atrapar" un punto (píxeles de pantalla)
+#define ROTATE_DISTANCE  24.0f    // distancia del punto de rotación al símbolo (píxeles)
+#define ROTATE_SNAP      15.0f    // con Shift, la rotación salta de 15 en 15 grados
+#define MIN_SIZE         20.0f    // tamaño mínimo de un símbolo (unidades del lienzo)
+#define DEG2RAD_F         0.0174532925f
+#define RAD2DEG_F        57.2957795f
+
+#define HANDLE_COUNT      8
+#define HANDLE_ROTATE   100       // identificador del punto de rotación
+
+// Posición relativa de cada punto: esquinas y centros de los lados
+//   0 arriba-izq · 1 arriba · 2 arriba-der · 3 derecha · 4 abajo-der · 5 abajo · 6 abajo-izq · 7 izquierda
+static const int HANDLE_X[HANDLE_COUNT] = { -1, 0, 1, 1, 1, 0, -1, -1 };
+static const int HANDLE_Y[HANDLE_COUNT] = { -1, -1, -1, 0, 1, 1, 1, 0 };
 
 // ---------- Utilidades internas ----------
 
@@ -13,10 +30,18 @@ static float Clampf(float value, float lo, float hi)
     return value;
 }
 
+static float MaxF(float a, float b) { return (a > b) ? a : b; }
+
 static bool MovedEnough(Vector2 a, Vector2 b)
 {
     float dx = a.x - b.x, dy = a.y - b.y;
     return dx * dx + dy * dy > DRAG_THRESHOLD * DRAG_THRESHOLD;
+}
+
+static float Distance(Vector2 a, Vector2 b)
+{
+    float dx = a.x - b.x, dy = a.y - b.y;
+    return sqrtf(dx * dx + dy * dy);
 }
 
 // Rectángulo entre dos esquinas cualesquiera
@@ -34,6 +59,142 @@ static bool RectContains(Rectangle outer, Rectangle inner)
            inner.y + inner.height <= outer.y + outer.height;
 }
 
+static Vector2 RectCenter(Rectangle r)
+{
+    return (Vector2){ r.x + r.width / 2, r.y + r.height / 2 };
+}
+
+// Gira un vector 'degrees' grados
+static Vector2 Rotate(Vector2 v, float degrees)
+{
+    float c = cosf(degrees * DEG2RAD_F), s = sinf(degrees * DEG2RAD_F);
+    return (Vector2){ v.x * c - v.y * s, v.x * s + v.y * c };
+}
+
+// El símbolo seleccionado si hay exactamente uno (los puntos solo aparecen entonces)
+static Shape *SingleSelected(const Selection *sel, const Document *doc)
+{
+    if (sel->count != 1) return NULL;
+    int index = DocFindById(doc, sel->ids[0]);
+    return (index >= 0) ? &doc->shapes[index] : NULL;
+}
+
+// Posición en el lienzo de un punto de redimensionado (o del de rotación)
+static Vector2 HandleWorld(const Shape *s, int handle, float px)
+{
+    Vector2 c  = RectCenter(s->bounds);
+    float   hw = s->bounds.width / 2, hh = s->bounds.height / 2;
+    Vector2 local;
+
+    if (handle == HANDLE_ROTATE)
+        local = (Vector2){ 0, -hh - ROTATE_DISTANCE * px };
+    else
+        local = (Vector2){ HANDLE_X[handle] * hw, HANDLE_Y[handle] * hh };
+
+    Vector2 r = Rotate(local, s->rotation);
+    return (Vector2){ c.x + r.x, c.y + r.y };
+}
+
+// Punto bajo el ratón: 0..7, HANDLE_ROTATE, o -1 si ninguno
+static int HandleUnderMouse(const Shape *s, Camera2D cam, float px)
+{
+    Vector2 mouse = GetMousePosition();
+
+    if (s->type == SHAPE_SPECIALIZATION &&
+        Distance(GetWorldToScreen2D(HandleWorld(s, HANDLE_ROTATE, px), cam), mouse) <= HANDLE_HIT)
+        return HANDLE_ROTATE;
+
+    for (int h = 0; h < HANDLE_COUNT; h++)
+        if (Distance(GetWorldToScreen2D(HandleWorld(s, h, px), cam), mouse) <= HANDLE_HIT)
+            return h;
+    return -1;
+}
+
+// Cursor de flechas según el punto (las esquinas opuestas comparten cursor)
+static int HandleCursor(int handle)
+{
+    if (handle == HANDLE_ROTATE)  return MOUSE_CURSOR_POINTING_HAND;
+    if (HANDLE_X[handle] == 0)    return MOUSE_CURSOR_RESIZE_NS;
+    if (HANDLE_Y[handle] == 0)    return MOUSE_CURSOR_RESIZE_EW;
+    return (HANDLE_X[handle] == HANDLE_Y[handle]) ? MOUSE_CURSOR_RESIZE_NWSE : MOUSE_CURSOR_RESIZE_NESW;
+}
+
+// Rectángulo intermedio entre a (f = 0) y b (f = 1)
+static Rectangle LerpRect(Rectangle a, Rectangle b, float f)
+{
+    return (Rectangle){ a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f,
+                        a.width + (b.width - a.width) * f, a.height + (b.height - a.height) * f };
+}
+
+static bool FitsInPage(const Shape *s, Vector2 page)
+{
+    return RectContains((Rectangle){ 0, 0, page.x, page.y }, ShapeVisualBounds(s));
+}
+
+// Redimensiona según la posición del ratón. Esquinas: proporcional. Lados: solo esa medida.
+// Todo se calcula en el sistema propio del símbolo (sin rotar) y luego se vuelve a girar.
+static void ApplyResize(SelectionTool *t, Shape *s, Vector2 world, Vector2 page)
+{
+    Rectangle b0 = t->startBounds;
+    Vector2   c0 = RectCenter(b0);
+    float     w0 = b0.width, h0 = b0.height;
+    int       hx = HANDLE_X[t->handle], hy = HANDLE_Y[t->handle];
+
+    // Ratón en coordenadas locales y punto opuesto (el que queda fijo)
+    Vector2 m = Rotate((Vector2){ world.x - c0.x, world.y - c0.y }, -s->rotation);
+    Vector2 anchor = { -hx * w0 / 2, -hy * h0 / 2 };
+
+    float w = (hx != 0) ? (m.x - anchor.x) * hx : w0;
+    float h = (hy != 0) ? (m.y - anchor.y) * hy : h0;
+
+    if (hx != 0 && hy != 0) {
+        // Esquina: misma escala en ancho y alto
+        float scale = MaxF(w / w0, h / h0);
+        scale = MaxF(scale, MaxF(MIN_SIZE / w0, MIN_SIZE / h0));
+        w = w0 * scale;
+        h = h0 * scale;
+    } else {
+        w = MaxF(w, MIN_SIZE);
+        h = MaxF(h, MIN_SIZE);
+    }
+
+    // Nuevo centro: el punto fijo más media medida hacia el lado arrastrado
+    Vector2 localCenter = {
+        (hx != 0) ? anchor.x + hx * w / 2 : 0.0f,
+        (hy != 0) ? anchor.y + hy * h / 2 : 0.0f,
+    };
+    Vector2   r        = Rotate(localCenter, s->rotation);
+    Rectangle previous = s->bounds;
+    Rectangle target   = { c0.x + r.x - w / 2, c0.y + r.y - h / 2, w, h };
+
+    s->bounds = target;
+    if (FitsInPage(s, page)) return;
+
+    // Se saldría de la hoja: se busca el tamaño más grande, entre el anterior y el deseado,
+    // que todavía quepa (búsqueda binaria). Así el símbolo se queda pegado al borde.
+    float lo = 0.0f, hi = 1.0f;
+    for (int i = 0; i < 12; i++) {
+        float mid = (lo + hi) / 2;
+        s->bounds = LerpRect(previous, target, mid);
+        if (FitsInPage(s, page)) lo = mid; else hi = mid;
+    }
+    s->bounds = LerpRect(previous, target, lo);
+}
+
+static void ApplyRotation(Shape *s, Vector2 world, bool snap, Vector2 page)
+{
+    Vector2 c = RectCenter(s->bounds);
+    // El punto de rotación está "arriba" (−90°) cuando la rotación es 0
+    float angle = atan2f(world.y - c.y, world.x - c.x) * RAD2DEG_F + 90.0f;
+    if (snap) angle = roundf(angle / ROTATE_SNAP) * ROTATE_SNAP;
+    while (angle < 0.0f)    angle += 360.0f;
+    while (angle >= 360.0f) angle -= 360.0f;
+
+    float previous = s->rotation;
+    s->rotation = angle;
+    if (!FitsInPage(s, page)) s->rotation = previous;
+}
+
 // ---------- Funciones públicas ----------
 
 void SelectionToolInit(SelectionTool *t)
@@ -46,44 +207,74 @@ void SelectionToolInit(SelectionTool *t)
     t->additive           = false;
     t->groupStart         = (Rectangle){ 0, 0, 0, 0 };
     t->applied            = (Vector2){ 0, 0 };
+    t->handle             = -1;
+    t->startBounds        = (Rectangle){ 0, 0, 0, 0 };
 }
 
-bool SelectionToolIsMoving(const SelectionTool *t)
+bool SelectionToolIsBusy(const SelectionTool *t)
 {
-    return t->mode == SELECT_MOVING;
+    return t->mode == SELECT_MOVING || t->mode == SELECT_RESIZING || t->mode == SELECT_ROTATING;
+}
+
+int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Document *doc,
+                        Rectangle canvas, const CanvasView *view)
+{
+    if (t->mode == SELECT_MOVING)   return MOUSE_CURSOR_RESIZE_ALL;
+    if (t->mode == SELECT_RESIZING) return HandleCursor(t->handle);
+    if (t->mode == SELECT_ROTATING) return MOUSE_CURSOR_POINTING_HAND;
+
+    const Shape *s = SingleSelected(sel, doc);
+    if (s == NULL || !CheckCollisionPointRec(GetMousePosition(), canvas)) return -1;
+
+    int handle = HandleUnderMouse(s, CanvasViewCamera(view, canvas), 1.0f / view->zoom);
+    return (handle >= 0) ? HandleCursor(handle) : -1;
 }
 
 void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
                          Rectangle canvas, const CanvasView *view)
 {
-    Vector2 mouse = GetMousePosition();
-    Vector2 world = GetScreenToWorld2D(mouse, CanvasViewCamera(view, canvas));
-    bool    additive = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT) ||
-                       IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+    Camera2D cam      = CanvasViewCamera(view, canvas);
+    float    px       = 1.0f / view->zoom;
+    Vector2  mouse    = GetMousePosition();
+    Vector2  world    = GetScreenToWorld2D(mouse, cam);
+    Vector2  page     = PageGetSize(doc->page);
+    bool     shift    = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT);
+    bool     additive = shift || IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
 
     // ---- 1) Pulsar sobre el lienzo ----
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, canvas)) {
-        int index = DocHitTest(doc, world);
-
         t->pressScreen = mouse;
         t->pressWorld  = world;
         t->additive    = additive;
 
-        if (index >= 0) {
-            int id = doc->shapes[index].id;
-            t->pressedId          = id;
-            t->pressedWasSelected = SelContains(sel, id);
+        // Primero, los puntos del símbolo seleccionado (tienen prioridad)
+        Shape *single = SingleSelected(sel, doc);
+        int    handle = (single != NULL) ? HandleUnderMouse(single, cam, px) : -1;
 
-            if (additive)                    SelToggle(sel, id);      // Shift/Ctrl: añadir o quitar
-            else if (!t->pressedWasSelected) SelSetSingle(sel, id);   // clic normal: solo ese
-
-            // Solo se puede arrastrar si el símbolo ha quedado seleccionado
-            t->mode = SelContains(sel, id) ? SELECT_PENDING : SELECT_IDLE;
+        if (handle == HANDLE_ROTATE) {
+            t->mode = SELECT_ROTATING;
+        } else if (handle >= 0) {
+            t->mode        = SELECT_RESIZING;
+            t->handle      = handle;
+            t->startBounds = single->bounds;
         } else {
-            // Clic en vacío: empieza un recuadro de selección
-            t->pressedId = -1;
-            if (!additive) SelClear(sel);
-            t->mode = SELECT_MARQUEE;
+            int index = DocHitTest(doc, world);
+            if (index >= 0) {
+                int id = doc->shapes[index].id;
+                t->pressedId          = id;
+                t->pressedWasSelected = SelContains(sel, id);
+
+                if (additive)                    SelToggle(sel, id);      // Shift/Ctrl: añadir o quitar
+                else if (!t->pressedWasSelected) SelSetSingle(sel, id);   // clic normal: solo ese
+
+                // Solo se puede arrastrar si el símbolo ha quedado seleccionado
+                t->mode = SelContains(sel, id) ? SELECT_PENDING : SELECT_IDLE;
+            } else {
+                // Clic en vacío: empieza un recuadro de selección
+                t->pressedId = -1;
+                if (!additive) SelClear(sel);
+                t->mode = SELECT_MARQUEE;
+            }
         }
     }
 
@@ -98,8 +289,7 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
 
         if (t->mode == SELECT_MOVING) {
             // Desplazamiento deseado, limitado para que el grupo no salga de la hoja
-            Vector2   page = PageGetSize(doc->page);
-            Rectangle g    = t->groupStart;
+            Rectangle g = t->groupStart;
             Vector2 wanted = {
                 Clampf(world.x - t->pressWorld.x, -g.x, page.x - (g.x + g.width)),
                 Clampf(world.y - t->pressWorld.y, -g.y, page.y - (g.y + g.height)),
@@ -107,6 +297,10 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
             SelMove(sel, doc, (Vector2){ wanted.x - t->applied.x, wanted.y - t->applied.y });
             t->applied = wanted;
         }
+
+        Shape *single = SingleSelected(sel, doc);
+        if (single != NULL && t->mode == SELECT_RESIZING) ApplyResize(t, single, world, page);
+        if (single != NULL && t->mode == SELECT_ROTATING) ApplyRotation(single, world, shift, page);
     }
 
     // ---- 3) Soltar ----
@@ -118,38 +312,75 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
             // Recuadro: se seleccionan los símbolos que quedan enteros dentro
             Rectangle box = RectFromPoints(t->pressWorld, world);
             for (int i = 0; i < doc->count; i++)
-                if (RectContains(box, doc->shapes[i].bounds)) SelAdd(sel, doc->shapes[i].id);
+                if (RectContains(box, ShapeVisualBounds(&doc->shapes[i])))
+                    SelAdd(sel, doc->shapes[i].id);
         }
-        t->mode = SELECT_IDLE;
+        t->mode   = SELECT_IDLE;
+        t->handle = -1;
     }
+}
+
+// Marco girado alrededor de un símbolo (en el caso normal, rotación 0, es un rectángulo)
+static void DrawRotatedFrame(const Shape *s, float pad, float thick, Color color)
+{
+    Vector2 c  = RectCenter(s->bounds);
+    float   hw = s->bounds.width / 2 + pad, hh = s->bounds.height / 2 + pad;
+    Vector2 local[4] = { { -hw, -hh }, { hw, -hh }, { hw, hh }, { -hw, hh } };
+    Vector2 p[4];
+    for (int i = 0; i < 4; i++) {
+        Vector2 r = Rotate(local[i], s->rotation);
+        p[i] = (Vector2){ c.x + r.x, c.y + r.y };
+    }
+    for (int i = 0; i < 4; i++) DrawLineEx(p[i], p[(i + 1) % 4], thick, color);
 }
 
 void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Document *doc,
                        Rectangle canvas, const CanvasView *view)
 {
-    float px = 1.0f / view->zoom;   // 1 píxel de pantalla en unidades del lienzo
+    float px  = 1.0f / view->zoom;   // 1 píxel de pantalla en unidades del lienzo
+    float pad = SELECT_PADDING * px;
 
     BeginScissorMode((int)canvas.x, (int)canvas.y, (int)canvas.width, (int)canvas.height);
     BeginMode2D(CanvasViewCamera(view, canvas));
 
-        // Marco azul alrededor de cada símbolo seleccionado
-        float pad = SELECT_PADDING * px;
-        for (int i = 0; i < sel->count; i++) {
-            int index = DocFindById(doc, sel->ids[i]);
-            if (index < 0) continue;
-            Rectangle b = doc->shapes[index].bounds;
-            DrawRectangleLinesEx((Rectangle){ b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad },
-                                 1.5f * px, COL_ACCENT);
+        const Shape *single = SingleSelected(sel, doc);
+
+        if (single != NULL) {
+            // Un solo símbolo: marco (girado si hace falta) y sus puntos
+            DrawRotatedFrame(single, pad, 1.5f * px, COL_ACCENT);
+
+            if (single->type == SHAPE_SPECIALIZATION) {
+                Vector2 top = HandleWorld(single, 1, px);
+                Vector2 rot = HandleWorld(single, HANDLE_ROTATE, px);
+                DrawLineEx(top, rot, px, COL_ACCENT);
+                DrawCircleV(rot, 5.0f * px, WHITE);
+                DrawCircleLinesV(rot, 5.0f * px, COL_ACCENT);
+            }
+
+            float hs = HANDLE_SIZE * px;
+            for (int h = 0; h < HANDLE_COUNT; h++) {
+                Vector2   p = HandleWorld(single, h, px);
+                Rectangle r = { p.x - hs / 2, p.y - hs / 2, hs, hs };
+                DrawRectangleRec(r, WHITE);
+                DrawRectangleLinesEx(r, px, COL_ACCENT);
+            }
+        } else {
+            // Varios: un marco alrededor de cada uno
+            for (int i = 0; i < sel->count; i++) {
+                int index = DocFindById(doc, sel->ids[i]);
+                if (index < 0) continue;
+                Rectangle b = ShapeVisualBounds(&doc->shapes[index]);
+                DrawRectangleLinesEx((Rectangle){ b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad },
+                                     1.5f * px, COL_ACCENT);
+            }
         }
 
         // Recuadro de selección
-        if (t->mode == SELECT_MARQUEE) {
-            Vector2 world = GetScreenToWorld2D(GetMousePosition(), CanvasViewCamera(view, canvas));
-            if (MovedEnough(GetMousePosition(), t->pressScreen)) {
-                Rectangle box = RectFromPoints(t->pressWorld, world);
-                DrawRectangleRec(box, Fade(COL_ACCENT, 0.10f));
-                DrawRectangleLinesEx(box, px, COL_ACCENT);
-            }
+        if (t->mode == SELECT_MARQUEE && MovedEnough(GetMousePosition(), t->pressScreen)) {
+            Vector2   world = GetScreenToWorld2D(GetMousePosition(), CanvasViewCamera(view, canvas));
+            Rectangle box   = RectFromPoints(t->pressWorld, world);
+            DrawRectangleRec(box, Fade(COL_ACCENT, 0.10f));
+            DrawRectangleLinesEx(box, px, COL_ACCENT);
         }
 
     EndMode2D();
