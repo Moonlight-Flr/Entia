@@ -64,7 +64,7 @@ static bool ConnectionsEqual(const Connection *a, const Connection *b)
         a->doubleLine != b->doubleLine || a->arrow != b->arrow || a->orthogonal != b->orthogonal ||
         a->pointCount != b->pointCount || strcmp(a->label, b->label) != 0 ||
         a->fromAnchored != b->fromAnchored || a->toAnchored != b->toAnchored ||
-        a->labelPlaced != b->labelPlaced)
+        a->labelPlaced != b->labelPlaced || a->labelSize != b->labelSize)
         return false;
     if (a->labelPlaced && (a->labelT != b->labelT ||
                            a->labelOffset.x != b->labelOffset.x || a->labelOffset.y != b->labelOffset.y))

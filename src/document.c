@@ -710,7 +710,8 @@ static bool LabelCenter(const Document *doc, const Connection *c, float w, float
 
 bool DocConnectionLabelLayout(const Document *doc, const Connection *c, TextLayout *out)
 {
-    TextLayoutBuild(out, c->label, CONN_LABEL_FONT, false, 1e9f);   // sin cortar líneas
+    float size = (c->labelSize > 0.0f) ? c->labelSize : CONN_LABEL_FONT;
+    TextLayoutBuild(out, c->label, size, false, 1e9f);   // sin cortar líneas
     float w = TextLayoutWidth(out), h = TextLayoutHeight(out);
 
     Vector2 center;

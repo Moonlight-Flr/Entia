@@ -49,7 +49,9 @@ typedef enum { TRI_NONE = -2, TRI_MIXED = -1, TRI_OFF = 0, TRI_ON = 1 } TriState
 typedef struct {
     int      shapes;          // símbolos seleccionados
     int      conns;           // conexiones seleccionadas
-    float    fontSize;        // tamaño de letra común (0 = distintos o ninguno)
+    float    fontSize;        // tamaño de letra común de símbolos y etiquetas (0 = distintos o ninguno)
+    float    width;           // ancho común de los símbolos seleccionados (0 = distintos o ninguno)
+    float    height;          // alto común (0 = distintos o ninguno)
     int      attributes;      // atributos seleccionados (los únicos que se subrayan)
     int      underline;       // subrayado común de esos atributos (-1 = distintos)
     TriState doubleLine;      // de las conexiones seleccionadas
@@ -57,19 +59,28 @@ typedef struct {
     TriState orthogonal;
 } SelInfo;
 
-// Resume lo seleccionado. Si no hay nada seleccionado, el tamaño de letra es el común
-// a todos los símbolos del diagrama (la barra lo aplica entonces a todos)
+// Resume lo seleccionado. Si no hay nada seleccionado, el tamaño de letra es el común a todos
+// los símbolos y etiquetas (con texto) del diagrama (la barra lo aplica entonces a todos)
 void SelGetInfo(const Selection *sel, const Document *doc, SelInfo *out);
 
 // ¿El símbolo es un atributo (los únicos que llevan subrayado)?
 bool ShapeTypeIsAttribute(ShapeType type);
 
-// Tamaño de letra de los símbolos seleccionados (o de todos, si no hay selección).
-// 'delta' != 0: suma ese valor a cada uno; si no, pone 'size'. Los símbolos crecen si hace falta
+// Tamaño de letra de los símbolos y de las etiquetas de las conexiones seleccionados (o de
+// todos, si no hay selección). 'delta' != 0: suma ese valor a cada uno; si no, pone 'size'.
+// Los símbolos crecen si su texto deja de caber
 void SelSetFontSize(const Selection *sel, Document *doc, float size, float delta);
 
-// Tamaño de letra de todos los símbolos del diagrama
+// Tamaño de letra de todos los símbolos y todas las etiquetas del diagrama
 void DocSetAllFontSize(Document *doc, float size);
+
+// Ancho y/o alto (unidades del lienzo; 0 = no cambiar) de los símbolos seleccionados.
+// Cada uno conserva su centro; si no cabría en la hoja o su texto no cabría, se queda
+// en el tamaño más cercano posible
+void SelSetSize(const Selection *sel, Document *doc, float width, float height);
+
+// Iguala el tamaño de los símbolos seleccionados al del primero que se seleccionó
+void SelEqualizeSize(const Selection *sel, Document *doc);
 
 // Subrayado de los atributos seleccionados: si todos lo tienen ya, se quita; si no, se pone
 void SelToggleUnderline(const Selection *sel, Document *doc, Underline kind);

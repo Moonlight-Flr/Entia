@@ -53,3 +53,19 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - **Duplicar** (Ctrl+D) hace copiar y pegar de una vez sin cambiar lo que había copiado.
 - El texto copiado mientras se escribe va al portapapeles del sistema (se puede pegar en
   otros programas); los símbolos copiados solo se pegan dentro de Entia.
+
+## Tamaño de letra
+- Los botones de **Letra** cambian el tamaño de lo seleccionado: el texto de los símbolos y
+  también las **etiquetas** de las conexiones seleccionadas.
+- Sin nada seleccionado, cambian todo el diagrama (símbolos y etiquetas).
+- Si lo seleccionado tiene tamaños distintos, el campo aparece vacío; `−` y `+` cambian cada
+  uno por separado, y escribir un número los iguala.
+- **A todos** pone el tamaño de lo seleccionado en todos los símbolos y etiquetas.
+- Tener tamaños distintos no es un error (el triángulo ES empieza más pequeño a propósito).
+
+## Tamaño de los símbolos
+- **An.** y **Al.** muestran el ancho y el alto en milímetros (A4 apaisado = 297 × 210 mm).
+  Se puede escribir con coma o con punto decimal.
+- Cada símbolo conserva su centro. Si el tamaño pedido no cabe en la hoja o deja el texto sin
+  sitio (incluso con la letra mínima), se queda en el tamaño posible más cercano.
+- **Igualar** da a todos los seleccionados el tamaño del **primero que se seleccionó**.

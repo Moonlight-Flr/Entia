@@ -17,6 +17,7 @@ void ConnectionInit(Connection *c, int id, int fromId, int toId, ConnKind kind)
     c->toId       = toId;
     c->doubleLine = (kind == CONN_KIND_DOUBLE);
     c->arrow      = (kind == CONN_KIND_ARROW);
+    c->labelSize  = CONN_LABEL_FONT;
 }
 
 // ---------- Puntos de doblez ----------

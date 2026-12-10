@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <string.h>
 #include "textinput.h"
 #include "raylib.h"
 
@@ -33,7 +35,11 @@ static void Clear(TextInput *t)
 
 static bool IsAccepted(const TextInput *t, int c)
 {
-    if (t->digitsOnly) return c >= '0' && c <= '9';
+    if (t->digitsOnly) {
+        if (c >= '0' && c <= '9') return true;
+        // Una sola coma decimal (también vale el punto)
+        return t->decimal && (c == ',' || c == '.') && strchr(t->buffer, ',') == NULL;
+    }
     return c >= 32 && c < 127;   // ASCII imprimible (las tildes llegarán con la fuente definitiva)
 }
 
@@ -63,10 +69,20 @@ TextInputResult TextInputUpdate(TextInput *t)
         if (!IsAccepted(t, c)) continue;
         if (t->selectAll) Clear(t);
         if (t->length < t->maxLength) {
+            if (c == '.') c = ',';   // en español se escribe coma
             t->buffer[t->length++] = (char)c;
             t->buffer[t->length]   = '\0';
         }
     }
 
     return TEXTINPUT_NONE;
+}
+
+float TextInputValue(const TextInput *t)
+{
+    char copy[TEXTINPUT_CAPACITY];
+    strcpy(copy, t->buffer);
+    for (char *p = copy; *p; p++)
+        if (*p == ',') *p = '.';
+    return (float)strtod(copy, NULL);
 }

@@ -43,6 +43,7 @@ static RibbonState MakeRibbonState(const History *history, Tool tool, const Sele
     st.hasSelection = sel->count > 0;
     st.canPaste     = !ClipboardIsEmpty(clipboard);
     st.docShapes    = doc->count;
+    st.docConns     = doc->connCount;
     SelGetInfo(sel, doc, &st.info);
     return st;
 }
@@ -114,7 +115,7 @@ int main(void)
         bool         overCanvas = CheckCollisionPointRec(mouse, L.canvas);
 
         // ¿Se está escribiendo en algún campo? Entonces los atajos de una letra no actúan
-        bool typing = zoomInput.active || editor.active || ribbon.fontInput.active;
+        bool typing = zoomInput.active || editor.active || RibbonIsTyping(&ribbon);
 
         // ===== 2) Entrada =====
         // Escritura del porcentaje de zoom
@@ -206,6 +207,9 @@ int main(void)
                 case RB_FONT_PLUS:  SelSetFontSize(&selection, &doc, 0.0f, +1.0f); break;
                 case RB_FONT_FIELD: SelSetFontSize(&selection, &doc, act.value, 0.0f); break;
                 case RB_FONT_ALL:   DocSetAllFontSize(&doc, ribbonState.info.fontSize); break;
+                case RB_WIDTH_FIELD:  SelSetSize(&selection, &doc, PageMmToUnits(act.value), 0.0f); break;
+                case RB_HEIGHT_FIELD: SelSetSize(&selection, &doc, 0.0f, PageMmToUnits(act.value)); break;
+                case RB_SAME_SIZE:    SelEqualizeSize(&selection, &doc); break;
                 case RB_UL_SOLID:   SelToggleUnderline(&selection, &doc, UNDERLINE_SOLID);  break;
                 case RB_UL_DASHED:  SelToggleUnderline(&selection, &doc, UNDERLINE_DASHED); break;
                 case RB_DOUBLE:     SelToggleDoubleLine(&selection, &doc); break;
@@ -213,8 +217,8 @@ int main(void)
                 case RB_ORTHO:      SelToggleOrthogonal(&selection, &doc); break;
                 default: break;
             }
-        } else if (ribbon.fontInput.active) {
-            TextInputCancel(&ribbon.fontInput);
+        } else if (RibbonIsTyping(&ribbon)) {
+            RibbonCancelTyping(&ribbon);
         }
 
         // Ctrl+0: ajustar la hoja a la ventana

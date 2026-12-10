@@ -170,22 +170,33 @@ static void Accumulate(TriState *state, bool value)
     else if (*state != v)   *state = TRI_MIXED;
 }
 
+// Acumula un valor que debería ser común a varios elementos (queda en 0 si difieren)
+typedef struct { float value; bool set; bool mixed; } Common;
+
+static void CommonAdd(Common *c, float v)
+{
+    if (!c->set) { c->value = v; c->set = true; }
+    else if (c->value != v) c->mixed = true;
+}
+
+static float CommonResult(const Common *c) { return (c->set && !c->mixed) ? c->value : 0.0f; }
+
 void SelGetInfo(const Selection *sel, const Document *doc, SelInfo *out)
 {
-    *out = (SelInfo){ 0, 0, 0.0f, 0, -1, TRI_NONE, TRI_NONE, TRI_NONE };
-    bool fontSet = false, fontMixed = false, ulSet = false, ulMixed = false;
+    *out = (SelInfo){ 0, 0, 0.0f, 0.0f, 0.0f, 0, -1, TRI_NONE, TRI_NONE, TRI_NONE };
+    Common font = { 0 }, width = { 0 }, height = { 0 }, underline = { 0 };
 
     for (int i = 0; i < sel->count; i++) {
         int index = DocFindById(doc, sel->ids[i]);
         if (index >= 0) {
             const Shape *s = &doc->shapes[index];
             out->shapes++;
-            if (!fontSet) { out->fontSize = s->fontSize; fontSet = true; }
-            else if (s->fontSize != out->fontSize) fontMixed = true;
+            CommonAdd(&font, s->fontSize);
+            CommonAdd(&width, s->bounds.width);
+            CommonAdd(&height, s->bounds.height);
             if (ShapeTypeIsAttribute(s->type)) {
                 out->attributes++;
-                if (!ulSet) { out->underline = (int)s->underline; ulSet = true; }
-                else if ((int)s->underline != out->underline) ulMixed = true;
+                CommonAdd(&underline, (float)s->underline);
             }
             continue;
         }
@@ -193,21 +204,23 @@ void SelGetInfo(const Selection *sel, const Document *doc, SelInfo *out)
         if (index >= 0) {
             const Connection *c = &doc->conns[index];
             out->conns++;
+            CommonAdd(&font, c->labelSize);
             Accumulate(&out->doubleLine, c->doubleLine);
             Accumulate(&out->arrow,      c->arrow);
             Accumulate(&out->orthogonal, c->orthogonal);
         }
     }
 
-    // Sin selección: el tamaño común de todo el diagrama
+    // Sin selección: el tamaño común de todo el diagrama (etiquetas vacías aparte)
     if (sel->count == 0) {
-        for (int i = 0; i < doc->count; i++) {
-            if (!fontSet) { out->fontSize = doc->shapes[i].fontSize; fontSet = true; }
-            else if (doc->shapes[i].fontSize != out->fontSize) fontMixed = true;
-        }
+        for (int i = 0; i < doc->count; i++) CommonAdd(&font, doc->shapes[i].fontSize);
+        for (int i = 0; i < doc->connCount; i++)
+            if (doc->conns[i].label[0] != '\0') CommonAdd(&font, doc->conns[i].labelSize);
     }
-    if (fontMixed || !fontSet) out->fontSize = 0.0f;
-    if (ulMixed) out->underline = -1;
+    out->fontSize  = CommonResult(&font);
+    out->width     = CommonResult(&width);
+    out->height    = CommonResult(&height);
+    out->underline = (underline.set && !underline.mixed) ? (int)underline.value : -1;
 }
 
 static float ClampFont(float size)
@@ -223,21 +236,107 @@ static void ApplyFont(Document *doc, Shape *s, float size, float delta)
     ShapeGrowToFitText(s, PageGetSize(doc->page));
 }
 
+static void ApplyLabelFont(Connection *c, float size, float delta)
+{
+    c->labelSize = ClampFont((delta != 0.0f) ? c->labelSize + delta : size);
+}
+
 void SelSetFontSize(const Selection *sel, Document *doc, float size, float delta)
 {
     if (sel->count == 0) {
-        for (int i = 0; i < doc->count; i++) ApplyFont(doc, &doc->shapes[i], size, delta);
+        for (int i = 0; i < doc->count; i++)     ApplyFont(doc, &doc->shapes[i], size, delta);
+        for (int i = 0; i < doc->connCount; i++) ApplyLabelFont(&doc->conns[i], size, delta);
         return;
     }
     for (int i = 0; i < sel->count; i++) {
         int index = DocFindById(doc, sel->ids[i]);
-        if (index >= 0) ApplyFont(doc, &doc->shapes[index], size, delta);
+        if (index >= 0) { ApplyFont(doc, &doc->shapes[index], size, delta); continue; }
+        index = DocFindConnectionById(doc, sel->ids[i]);
+        if (index >= 0) ApplyLabelFont(&doc->conns[index], size, delta);
     }
 }
 
 void DocSetAllFontSize(Document *doc, float size)
 {
-    for (int i = 0; i < doc->count; i++) ApplyFont(doc, &doc->shapes[i], size, 0.0f);
+    for (int i = 0; i < doc->count; i++)     ApplyFont(doc, &doc->shapes[i], size, 0.0f);
+    for (int i = 0; i < doc->connCount; i++) ApplyLabelFont(&doc->conns[i], size, 0.0f);
+}
+
+// ---------- Tamaño de los símbolos ----------
+
+#define SIZE_MIN 20.0f   // lado mínimo de un símbolo (unidades del lienzo), como al redimensionar
+
+static bool BoundsInPage(const Shape *s, Vector2 page)
+{
+    Rectangle v = ShapeVisualBounds(s);
+    return v.x >= 0.0f && v.y >= 0.0f && v.x + v.width <= page.x && v.y + v.height <= page.y;
+}
+
+// Si el símbolo se sale un poco de la hoja, se desplaza hacia dentro (si cabe)
+static void ShiftIntoPage(Shape *s, Vector2 page)
+{
+    Rectangle v = ShapeVisualBounds(s);
+    float dx = 0.0f, dy = 0.0f;
+    if (v.x < 0.0f) dx = -v.x;
+    if (v.y < 0.0f) dy = -v.y;
+    if (v.x + v.width  > page.x) dx = page.x - (v.x + v.width);
+    if (v.y + v.height > page.y) dy = page.y - (v.y + v.height);
+    s->bounds.x += dx;
+    s->bounds.y += dy;
+}
+
+// Caja con ese tamaño y el mismo centro
+static Rectangle Resized(Rectangle b, float w, float h)
+{
+    float cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    return (Rectangle){ cx - w / 2, cy - h / 2, w, h };
+}
+
+static void ApplySize(Shape *s, float w, float h, Vector2 page)
+{
+    Rectangle start = s->bounds;
+    float w0 = start.width, h0 = start.height;
+    if (w <= 0.0f) w = w0;
+    if (h <= 0.0f) h = h0;
+    if (w < SIZE_MIN) w = SIZE_MIN;
+    if (h < SIZE_MIN) h = SIZE_MIN;
+
+    s->bounds = Resized(start, w, h);
+    ShiftIntoPage(s, page);
+    if (BoundsInPage(s, page) && ShapeTextFitsAtMin(s, s->bounds)) return;
+
+    // No es posible del todo: el tamaño válido más cercano (búsqueda binaria entre el de
+    // antes y el pedido)
+    float lo = 0.0f, hi = 1.0f;
+    for (int i = 0; i < 14; i++) {
+        float mid = (lo + hi) / 2;
+        s->bounds = Resized(start, w0 + (w - w0) * mid, h0 + (h - h0) * mid);
+        ShiftIntoPage(s, page);
+        if (BoundsInPage(s, page) && ShapeTextFitsAtMin(s, s->bounds)) lo = mid; else hi = mid;
+    }
+    s->bounds = Resized(start, w0 + (w - w0) * lo, h0 + (h - h0) * lo);
+    ShiftIntoPage(s, page);
+}
+
+void SelSetSize(const Selection *sel, Document *doc, float width, float height)
+{
+    Vector2 page = PageGetSize(doc->page);
+    for (int i = 0; i < sel->count; i++) {
+        int index = DocFindById(doc, sel->ids[i]);
+        if (index >= 0) ApplySize(&doc->shapes[index], width, height, page);
+    }
+}
+
+void SelEqualizeSize(const Selection *sel, Document *doc)
+{
+    // Referencia: el primer símbolo que se seleccionó
+    for (int i = 0; i < sel->count; i++) {
+        int index = DocFindById(doc, sel->ids[i]);
+        if (index < 0) continue;
+        Rectangle ref = doc->shapes[index].bounds;
+        SelSetSize(sel, doc, ref.width, ref.height);
+        return;
+    }
 }
 
 void SelToggleUnderline(const Selection *sel, Document *doc, Underline kind)

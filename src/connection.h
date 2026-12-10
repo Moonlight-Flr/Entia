@@ -9,7 +9,7 @@
 #define CONN_LABEL_MAX    64                      // bytes de la etiqueta (UTF-8)
 #define CONN_DOUBLE_GAP   2.5f                    // separación de cada línea al centro (línea doble)
 #define CONN_SIDE_MAX     (2 * CONN_PATH_MAX)     // cada línea de la doble puede tener esquinas en bisel
-#define CONN_LABEL_FONT   13.0f                   // tamaño de letra de las etiquetas
+#define CONN_LABEL_FONT   13.0f                   // tamaño de letra de una etiqueta nueva
 #define CONN_LABEL_GAP     4.0f                   // separación de la etiqueta automática a la línea
 
 // Tipos de conexión que ofrece el panel
@@ -38,6 +38,7 @@ typedef struct {
     Vector2 fromAnchor;
     Vector2 toAnchor;
     char    label[CONN_LABEL_MAX];     // etiqueta: cardinalidad, rol, "disjunta"... (paso 12c)
+    float   labelSize;                 // tamaño de letra de la etiqueta
     // Posición de la etiqueta. Sin colocar: en el centro de la línea, a un lado.
     // Colocada a mano: en el punto que está a 'labelT' (0..1) del recorrido, más 'labelOffset';
     // así sigue a la línea cuando se mueven los símbolos

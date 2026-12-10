@@ -15,6 +15,7 @@ typedef enum {
     RB_SELECT, RB_HAND,                       // Herramientas
     RB_DELETE,                                // Edición
     RB_FONT_MINUS, RB_FONT_FIELD, RB_FONT_PLUS, RB_FONT_ALL,   // Letra
+    RB_WIDTH_FIELD, RB_HEIGHT_FIELD, RB_SAME_SIZE,             // Tamaño
     RB_UL_SOLID, RB_UL_DASHED,                // Subrayado
     RB_DOUBLE, RB_ARROW, RB_ORTHO,            // Conexión
     RB_COUNT
@@ -28,11 +29,13 @@ typedef struct {
     bool    hasSelection;
     bool    canPaste;      // hay algo en el portapapeles de Entia
     int     docShapes;     // símbolos que hay en el diagrama
+    int     docConns;      // conexiones que hay en el diagrama
     SelInfo info;          // resumen de lo seleccionado
 } RibbonState;
 
 // Botón pulsado en este fotograma (item = RB_NONE si ninguno).
-// Para RB_FONT_FIELD, 'value' es el tamaño escrito
+// Para los campos, 'value' es lo escrito: RB_FONT_FIELD en puntos, RB_WIDTH_FIELD y
+// RB_HEIGHT_FIELD en milímetros
 typedef struct {
     RibbonItem item;
     float      value;
@@ -43,7 +46,8 @@ typedef struct {
     Rectangle  rects[RB_COUNT];   // zona de cada botón
     float      separators[8];     // líneas verticales entre grupos (x)
     int        separatorCount;
-    TextInput  fontInput;         // campo del tamaño de letra
+    TextInput  input;             // campo en el que se está escribiendo (letra, ancho o alto)
+    RibbonItem editing;           // cuál de ellos (RB_NONE si ninguno)
     RibbonItem hover;             // botón bajo el ratón
     double     hoverStart;        // desde cuándo (para mostrar la ayuda)
     RibbonItem held;              // botón − o + que se mantiene pulsado (se repite)
@@ -52,7 +56,13 @@ typedef struct {
 
 void         RibbonInit(Ribbon *r);
 
-// Procesa el ratón (y el campo de letra si se está escribiendo en él)
+// ¿Se está escribiendo en alguno de los campos de la barra?
+bool         RibbonIsTyping(const Ribbon *r);
+
+// Deja de escribir en el campo (sin aplicar nada)
+void         RibbonCancelTyping(Ribbon *r);
+
+// Procesa el ratón (y el campo si se está escribiendo en él)
 RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, const RibbonState *state);
 
 // Dibuja los botones dentro de la zona de la barra
