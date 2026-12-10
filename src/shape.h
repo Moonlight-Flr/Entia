@@ -55,6 +55,14 @@ Rectangle   ShapeVisualBounds(const Shape *s);
 // Es donde empieza o termina una conexión, para que la línea no se meta dentro del símbolo
 Vector2     ShapeBoundaryPoint(const Shape *s, Vector2 toward);
 
+// Conversión entre el lienzo y las coordenadas propias del símbolo: (0,0) es el centro y
+// ±1 los bordes de su caja, sin girar. Sirve para fijar puntos que acompañan al símbolo
+Vector2     ShapeWorldToLocal(const Shape *s, Vector2 world);
+Vector2     ShapeLocalToWorld(const Shape *s, Vector2 local);
+
+// Punto del contorno más cercano a 'p' (sirve para deslizar un extremo por el borde)
+Vector2     ShapeNearestBoundaryPoint(const Shape *s, Vector2 p);
+
 // ¿El punto (coordenadas del lienzo) está dentro de la forma del símbolo?
 bool        ShapeHitTest(const Shape *s, Vector2 point);
 

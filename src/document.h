@@ -63,6 +63,22 @@ bool   DocConnectionSidePaths(const Document *doc, const Connection *c,
                               Vector2 left[CONN_SIDE_MAX], int *leftCount,
                               Vector2 right[CONN_SIDE_MAX], int *rightCount);
 
+// Extremos de una conexión
+#define CONN_END_FROM 0
+#define CONN_END_TO   1
+
+// Fija el extremo 'end' en el punto del contorno del símbolo que queda hacia 'mouse'.
+// Si el tramo hasta su vecino queda a menos de 'snap' de ser horizontal o vertical, se
+// endereza ("imán"). Devuelve false si no se pudo (símbolo inexistente)
+bool   DocConnectionSetAnchor(const Document *doc, Connection *c, int end, Vector2 mouse, float snap);
+
+// Vuelve a calcular el extremo automáticamente (hacia el otro símbolo)
+void   DocConnectionClearAnchor(Connection *c, int end);
+
+// Imán para un doblez: si queda a menos de 'snap' de la misma x o y que su vecino,
+// se alinea con él (el tramo queda perfectamente horizontal o vertical)
+void   DocConnectionSnapBend(const Document *doc, Connection *c, int index, float snap);
+
 // Conexión de más arriba a menos de 'tolerance' del punto, o -1 si no hay ninguna
 int    DocHitTestConnection(const Document *doc, Vector2 point, float tolerance);
 

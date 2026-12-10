@@ -28,6 +28,13 @@ typedef struct {
     bool    orthogonal;                // recorrido solo horizontal/vertical (paso 12b)
     int     pointCount;                // puntos de doblez (paso 12b)
     Vector2 points[CONN_MAX_POINTS];
+    // Extremos fijados a mano en el contorno (paso 12b2). Se guardan en coordenadas propias
+    // del símbolo (-1..1, sin girar), así siguen pegados aunque el símbolo se mueva o cambie
+    // de tamaño. Sin fijar, el extremo se calcula solo (hacia el otro símbolo)
+    bool    fromAnchored;
+    bool    toAnchored;
+    Vector2 fromAnchor;
+    Vector2 toAnchor;
     char    label[CONN_LABEL_MAX];     // etiqueta (paso 12c)
 } Connection;
 

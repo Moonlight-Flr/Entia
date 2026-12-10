@@ -156,6 +156,58 @@ Vector2 ShapeBoundaryPoint(const Shape *s, Vector2 toward)
     return (Vector2){ c.x + dx * t, c.y + dy * t };
 }
 
+// Punto del contorno en la dirección 'angle' (radianes) desde el centro
+static Vector2 BoundaryAtAngle(const Shape *s, Vector2 c, float angle)
+{
+    return ShapeBoundaryPoint(s, (Vector2){ c.x + cosf(angle) * 100.0f, c.y + sinf(angle) * 100.0f });
+}
+
+static float DistSq(Vector2 a, Vector2 b)
+{
+    float dx = a.x - b.x, dy = a.y - b.y;
+    return dx * dx + dy * dy;
+}
+
+Vector2 ShapeNearestBoundaryPoint(const Shape *s, Vector2 p)
+{
+    // Vale para cualquier forma: se recorre el contorno en pasos de 1° y luego se afina
+    // alrededor del mejor (cada punto probado está exactamente sobre el contorno)
+    Vector2 c = RectCenter(s->bounds);
+    const float step = 0.0174532925f;
+    float   bestAngle = 0.0f, bestDist = 1e30f;
+
+    for (int i = 0; i < 360; i++) {
+        float d = DistSq(BoundaryAtAngle(s, c, i * step), p);
+        if (d < bestDist) { bestDist = d; bestAngle = i * step; }
+    }
+    for (int i = -20; i <= 20; i++) {
+        float a = bestAngle + i * step / 20.0f;
+        float d = DistSq(BoundaryAtAngle(s, c, a), p);
+        if (d < bestDist) { bestDist = d; bestAngle = a; }
+    }
+    return BoundaryAtAngle(s, c, bestAngle);
+}
+
+Vector2 ShapeWorldToLocal(const Shape *s, Vector2 world)
+{
+    Vector2 c  = RectCenter(s->bounds);
+    float   hw = s->bounds.width / 2, hh = s->bounds.height / 2;
+    if (hw <= 0.0f || hh <= 0.0f) return (Vector2){ 0, 0 };
+
+    float dx = world.x - c.x, dy = world.y - c.y;
+    float cs = cosf(s->rotation * DEG2RAD_F), sn = sinf(s->rotation * DEG2RAD_F);
+    // Giro inverso (-rotation)
+    return (Vector2){ (dx * cs + dy * sn) / hw, (-dx * sn + dy * cs) / hh };
+}
+
+Vector2 ShapeLocalToWorld(const Shape *s, Vector2 local)
+{
+    Vector2 c  = RectCenter(s->bounds);
+    float   dx = local.x * s->bounds.width / 2, dy = local.y * s->bounds.height / 2;
+    float   cs = cosf(s->rotation * DEG2RAD_F), sn = sinf(s->rotation * DEG2RAD_F);
+    return (Vector2){ c.x + dx * cs - dy * sn, c.y + dx * sn + dy * cs };
+}
+
 bool ShapeHitTest(const Shape *s, Vector2 p)
 {
     Rectangle b  = s->bounds;

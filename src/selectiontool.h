@@ -16,7 +16,8 @@ typedef enum {
     SELECT_RESIZING,   // arrastrando un punto de redimensionado
     SELECT_ROTATING,   // arrastrando el punto de rotación (triángulo ES)
     SELECT_BEND_PENDING, // pulsado sobre una conexión: si se arrastra, se crea un doblez
-    SELECT_BENDING     // arrastrando un punto de doblez de una conexión
+    SELECT_BENDING,    // arrastrando un punto de doblez de una conexión
+    SELECT_ENDPOINT    // arrastrando un extremo de una conexión por el contorno del símbolo
 } SelectMode;
 
 typedef struct {
@@ -33,6 +34,9 @@ typedef struct {
     int        bendIndex;            // doblez que se arrastra (o donde se insertará uno nuevo)
     int        lastBendIndex;        // último doblez pulsado (para el doble clic que lo quita)
     double     lastBendTime;
+    int        endIndex;             // extremo que se arrastra (CONN_END_FROM / CONN_END_TO)
+    int        lastEndIndex;         // último extremo pulsado (para el doble clic que lo suelta)
+    double     lastEndTime;
 } SelectionTool;
 
 void SelectionToolInit(SelectionTool *t);
@@ -43,6 +47,11 @@ bool SelectionToolIsBusy(const SelectionTool *t);
 // Cursor del ratón adecuado (flechas de redimensionar, mover...) o -1 si no aplica
 int  SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Document *doc,
                          Rectangle canvas, const CanvasView *view);
+
+// ¿El ratón está sobre un punto de la selección (redimensionar, rotar, doblez o extremo)?
+// Entonces el clic es para la herramienta, no para empezar a escribir en el símbolo
+bool SelectionToolOverHandle(const Selection *sel, const Document *doc,
+                             Rectangle canvas, const CanvasView *view);
 
 // Procesa el ratón sobre el lienzo
 void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,

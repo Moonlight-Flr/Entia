@@ -170,7 +170,9 @@ int main(void)
                 }
             } else if (overCanvas && tool == TOOL_SELECT && !PlacementIsActive(&placement) &&
                        !ConnectToolIsArmed(&connectTool)) {
-                int index = DocHitTest(&doc, world);
+                // (sobre un punto de la selección, el clic es para la herramienta)
+                int index = SelectionToolOverHandle(&selection, &doc, L.canvas, &view)
+                          ? -1 : DocHitTest(&doc, world);
                 int id    = (index >= 0) ? doc.shapes[index].id : -1;
                 if (id >= 0 && id == lastClickId && GetTime() - lastClickTime < 0.4) {
                     SelSetSingle(&selection, id);
@@ -245,7 +247,7 @@ int main(void)
                      PlacementTypeName(&placement));
         else if (selection.count == 1 && DocFindConnectionById(&doc, selection.ids[0]) >= 0)
             snprintf(status, sizeof status,
-                     "Conexión  ·  Arrastra la línea para doblarla  ·  Doble clic en un punto lo quita  ·  O: ortogonal  ·  Supr: borrar");
+                     "Conexión  ·  Arrastra la línea para doblarla o sus extremos para moverlos  ·  Doble clic en un punto lo quita  ·  O: ortogonal  ·  Supr: borrar");
         else if (selection.count == 1)
             snprintf(status, sizeof status, "1 elemento seleccionado  ·  Doble clic o Enter para escribir  ·  Supr para borrar");
         else if (selection.count > 1)

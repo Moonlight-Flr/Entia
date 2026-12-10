@@ -141,8 +141,24 @@ static void PushPoint(Vector2 *out, int *n, Vector2 p)
     if (*n < CONN_PATH_MAX) out[(*n)++] = p;
 }
 
-// Recorrido "en bruto": del centro del origen al centro del destino, pasando por los dobleces.
-// En modo ortogonal se añaden codos para que todos los tramos sean horizontales o verticales
+// Punto de control de un extremo: el punto fijado en el contorno o, si no, el centro
+static Vector2 EndControl(const Shape *s, bool anchored, Vector2 anchor)
+{
+    return anchored ? ShapeLocalToWorld(s, anchor) : ShapeCenterOf(s);
+}
+
+// ¿El primer tramo que sale de un punto fijado debe ser horizontal? Depende del lado del
+// símbolo donde esté: los lados izquierdo y derecho salen en horizontal; arriba y abajo, en vertical
+static bool AnchorLeavesHorizontally(const Shape *s, Vector2 anchor)
+{
+    Vector2 axis = (fabsf(anchor.x) >= fabsf(anchor.y)) ? (Vector2){ 1, 0 } : (Vector2){ 0, 1 };
+    float   cs = cosf(s->rotation * 0.0174532925f), sn = sinf(s->rotation * 0.0174532925f);
+    Vector2 r  = { axis.x * cs - axis.y * sn, axis.x * sn + axis.y * cs };
+    return fabsf(r.x) >= fabsf(r.y);
+}
+
+// Recorrido "en bruto": del origen al destino (centros o puntos fijados), pasando por los
+// dobleces. En modo ortogonal se añaden codos para que todos los tramos sean horizontales o verticales
 static int RawPath(const Document *doc, const Connection *c, Vector2 out[CONN_PATH_MAX],
                    const Shape **from, const Shape **to)
 {
@@ -152,33 +168,48 @@ static int RawPath(const Document *doc, const Connection *c, Vector2 out[CONN_PA
     *from = &doc->shapes[fromIndex];
     *to   = &doc->shapes[toIndex];
 
-    Vector2 a = ShapeCenterOf(*from), b = ShapeCenterOf(*to);
+    Vector2 a = EndControl(*from, c->fromAnchored, c->fromAnchor);
+    Vector2 b = EndControl(*to,   c->toAnchored,   c->toAnchor);
     int n = 0;
     PushPoint(out, &n, a);
 
     if (!c->orthogonal) {
         for (int i = 0; i < c->pointCount; i++) PushPoint(out, &n, c->points[i]);
     } else if (c->pointCount == 0) {
-        // Sin dobleces: codo doble por la mitad, según la dirección dominante
-        if (fabsf(b.x - a.x) >= fabsf(b.y - a.y)) {
+        // Sin dobleces: cada extremo sale en horizontal o en vertical (según el lado donde
+        // está fijado o, si no lo está, según la dirección dominante) y se unen con uno o dos codos
+        bool dominantH = fabsf(b.x - a.x) >= fabsf(b.y - a.y);
+        bool hA = c->fromAnchored ? AnchorLeavesHorizontally(*from, c->fromAnchor) : dominantH;
+        bool hB = c->toAnchored   ? AnchorLeavesHorizontally(*to,   c->toAnchor)   : dominantH;
+
+        if (hA && hB) {
             float midX = (a.x + b.x) / 2;
             PushPoint(out, &n, (Vector2){ midX, a.y });
             PushPoint(out, &n, (Vector2){ midX, b.y });
-        } else {
+        } else if (!hA && !hB) {
             float midY = (a.y + b.y) / 2;
             PushPoint(out, &n, (Vector2){ a.x, midY });
             PushPoint(out, &n, (Vector2){ b.x, midY });
+        } else if (hA) {
+            PushPoint(out, &n, (Vector2){ b.x, a.y });   // sale en horizontal, llega en vertical
+        } else {
+            PushPoint(out, &n, (Vector2){ a.x, b.y });   // sale en vertical, llega en horizontal
         }
     } else {
         // Con dobleces: cada doblez es una esquina; entre dos puntos, primero en horizontal
+        // (salvo que el extremo fijado pida salir o llegar en vertical/horizontal)
+        bool firstVertical = c->fromAnchored && !AnchorLeavesHorizontally(*from, c->fromAnchor);
+        bool lastHorizontal = c->toAnchored && AnchorLeavesHorizontally(*to, c->toAnchor);
         Vector2 prev = a;
         for (int i = 0; i < c->pointCount; i++) {
             Vector2 q = c->points[i];
-            PushPoint(out, &n, (Vector2){ q.x, prev.y });
+            if (i == 0 && firstVertical) PushPoint(out, &n, (Vector2){ prev.x, q.y });
+            else                         PushPoint(out, &n, (Vector2){ q.x, prev.y });
             PushPoint(out, &n, q);
             prev = q;
         }
-        PushPoint(out, &n, (Vector2){ b.x, prev.y });
+        if (lastHorizontal) PushPoint(out, &n, (Vector2){ prev.x, b.y });
+        else                PushPoint(out, &n, (Vector2){ b.x, prev.y });
     }
 
     PushPoint(out, &n, b);
@@ -211,10 +242,13 @@ static int TrimmedPath(const Document *doc, const Connection *c, Vector2 out[CON
     int n = RawPath(doc, c, raw, from, to);
     if (n < 2) return 0;
 
+    // (un extremo fijado ya está en el contorno: no se recorta)
     int first = 1;                                   // primer punto fuera del origen
-    while (first < n - 1 && ShapeHitTest(*from, raw[first])) first++;
+    if (!c->fromAnchored)
+        while (first < n - 1 && ShapeHitTest(*from, raw[first])) first++;
     int last = n - 2;                                // último punto fuera del destino
-    while (last >= first && ShapeHitTest(*to, raw[last])) last--;
+    if (!c->toAnchored)
+        while (last >= first && ShapeHitTest(*to, raw[last])) last--;
 
     int m = 0;
     out[m++] = raw[first - 1];
@@ -229,9 +263,10 @@ int DocConnectionPath(const Document *doc, const Connection *c, Vector2 out[CONN
     int n = TrimmedPath(doc, c, out, &from, &to);
     if (n < 2) return 0;
 
-    // Los extremos se recortan en el contorno de cada símbolo
-    Vector2 first = ExitPoint(from, out[0], out[1]);
-    Vector2 last  = ExitPoint(to,   out[n - 1], out[n - 2]);
+    // Los extremos automáticos se recortan en el contorno de cada símbolo
+    // (los fijados ya están sobre él)
+    Vector2 first = c->fromAnchored ? out[0]     : ExitPoint(from, out[0], out[1]);
+    Vector2 last  = c->toAnchored   ? out[n - 1] : ExitPoint(to,   out[n - 1], out[n - 2]);
     out[0]     = first;
     out[n - 1] = last;
     return n;
@@ -242,6 +277,25 @@ static Vector2 SegmentNormal(Vector2 a, Vector2 b)
     float dx = b.x - a.x, dy = b.y - a.y;
     float len = sqrtf(dx * dx + dy * dy);
     return (len > 0.0f) ? (Vector2){ -dy / len, dx / len } : (Vector2){ 0, 0 };
+}
+
+// Extremo de una de las dos líneas de una conexión doble cuando el extremo está fijado:
+// esa línea está desplazada y puede quedar un poco dentro o un poco fuera del símbolo.
+// Se alarga hacia atrás y se corta en su propio cruce con el contorno. Si la línea pasa
+// casi rozando el símbolo y no llega a cortarlo, se lleva al punto del contorno más cercano
+static Vector2 ClipAnchoredSide(const Shape *s, Vector2 end, Vector2 next)
+{
+    float dx = end.x - next.x, dy = end.y - next.y;
+    float len = sqrtf(dx * dx + dy * dy);
+    if (len <= 0.0f || ShapeHitTest(s, next)) return end;
+    if (ShapeHitTest(s, end)) return ExitPoint(s, end, next);
+
+    for (int k = 1; k <= 4; k++) {
+        float   back   = k * 2.0f * CONN_DOUBLE_GAP;
+        Vector2 behind = { end.x + dx / len * back, end.y + dy / len * back };
+        if (ShapeHitTest(s, behind)) return ExitPoint(s, behind, next);
+    }
+    return ShapeNearestBoundaryPoint(s, end);
 }
 
 static void PushSide(Vector2 *out, int *n, Vector2 center, Vector2 offset, float distance)
@@ -306,10 +360,20 @@ bool DocConnectionSidePaths(const Document *doc, const Connection *c,
     }
 
     // Cada línea se corta en su propio punto de cruce con el contorno de cada símbolo
-    left[0]       = ExitPoint(from, left[0],       left[1]);
-    right[0]      = ExitPoint(from, right[0],      right[1]);
-    left[nl - 1]  = ExitPoint(to,   left[nl - 1],  left[nl - 2]);
-    right[nr - 1] = ExitPoint(to,   right[nr - 1], right[nr - 2]);
+    if (c->fromAnchored) {
+        left[0]  = ClipAnchoredSide(from, left[0],  left[1]);
+        right[0] = ClipAnchoredSide(from, right[0], right[1]);
+    } else {
+        left[0]  = ExitPoint(from, left[0],  left[1]);
+        right[0] = ExitPoint(from, right[0], right[1]);
+    }
+    if (c->toAnchored) {
+        left[nl - 1]  = ClipAnchoredSide(to, left[nl - 1],  left[nl - 2]);
+        right[nr - 1] = ClipAnchoredSide(to, right[nr - 1], right[nr - 2]);
+    } else {
+        left[nl - 1]  = ExitPoint(to, left[nl - 1],  left[nl - 2]);
+        right[nr - 1] = ExitPoint(to, right[nr - 1], right[nr - 2]);
+    }
 
     *leftCount  = nl;
     *rightCount = nr;
@@ -322,12 +386,12 @@ int DocConnectionInsertIndex(const Document *doc, const Connection *c, Vector2 p
     int toIndex   = DocFindById(doc, c->toId);
     if (fromIndex < 0 || toIndex < 0) return 0;
 
-    // Puntos de control: centro del origen, dobleces y centro del destino
+    // Puntos de control: origen, dobleces y destino
     Vector2 control[CONN_MAX_POINTS + 2];
     int n = 0;
-    control[n++] = ShapeCenterOf(&doc->shapes[fromIndex]);
+    control[n++] = EndControl(&doc->shapes[fromIndex], c->fromAnchored, c->fromAnchor);
     for (int i = 0; i < c->pointCount; i++) control[n++] = c->points[i];
-    control[n++] = ShapeCenterOf(&doc->shapes[toIndex]);
+    control[n++] = EndControl(&doc->shapes[toIndex], c->toAnchored, c->toAnchor);
 
     int   best = 0;
     float bestDistance = 1e9f;
@@ -346,4 +410,101 @@ int DocHitTestConnection(const Document *doc, Vector2 point, float tolerance)
         if (n >= 2 && PathDistance(path, n, point) <= tolerance) return i;
     }
     return -1;
+}
+
+// ---------- Extremos fijados e "imán" a horizontal/vertical ----------
+
+// Punto de control vecino del extremo 'end' (el doblez más cercano o el otro extremo)
+static bool NeighborOfEnd(const Document *doc, const Connection *c, int end, Vector2 *out)
+{
+    if (c->pointCount > 0) {
+        *out = (end == CONN_END_FROM) ? c->points[0] : c->points[c->pointCount - 1];
+        return true;
+    }
+    int otherIndex = DocFindById(doc, (end == CONN_END_FROM) ? c->toId : c->fromId);
+    if (otherIndex < 0) return false;
+    *out = (end == CONN_END_FROM) ? EndControl(&doc->shapes[otherIndex], c->toAnchored, c->toAnchor)
+                                  : EndControl(&doc->shapes[otherIndex], c->fromAnchored, c->fromAnchor);
+    return true;
+}
+
+// Punto del contorno a la altura y = 'level' (horizontal) o en x = 'level' (vertical),
+// en el lado indicado (+1 / -1). Devuelve false si esa recta no corta el símbolo
+static bool BoundaryOnLine(const Shape *s, bool horizontal, float level, float side, Vector2 *out)
+{
+    Vector2 c     = ShapeCenterOf(s);
+    float   reach = s->bounds.width + s->bounds.height + 10.0f;   // seguro que queda fuera
+    Vector2 inside  = horizontal ? (Vector2){ c.x, level } : (Vector2){ level, c.y };
+    Vector2 outside = horizontal ? (Vector2){ c.x + side * reach, level }
+                                 : (Vector2){ level, c.y + side * reach };
+    if (!ShapeHitTest(s, inside)) return false;
+    *out = ExitPoint(s, inside, outside);
+    return true;
+}
+
+bool DocConnectionSetAnchor(const Document *doc, Connection *c, int end, Vector2 mouse, float snap)
+{
+    int index = DocFindById(doc, (end == CONN_END_FROM) ? c->fromId : c->toId);
+    if (index < 0) return false;
+    const Shape *s = &doc->shapes[index];
+    Vector2 center = ShapeCenterOf(s);
+
+    // Punto del contorno más cercano al ratón: el extremo nunca se despega
+    Vector2 p = ShapeNearestBoundaryPoint(s, mouse);
+
+    // Imán: si el tramo hasta el punto vecino queda casi horizontal o casi vertical,
+    // se coloca el extremo justo a su altura (o en su misma x) para que quede recto
+    Vector2 neighbor;
+    if (snap > 0.0f && NeighborOfEnd(doc, c, end, &neighbor)) {
+        Vector2 best = p;
+        float   bestDelta = snap;
+        Vector2 q;
+        float   dy = fabsf(p.y - neighbor.y), dx = fabsf(p.x - neighbor.x);
+        if (dy < bestDelta &&
+            BoundaryOnLine(s, true, neighbor.y, (p.x >= center.x) ? 1.0f : -1.0f, &q) &&
+            fabsf(q.x - p.x) + fabsf(q.y - p.y) < 3.0f * snap) {
+            best = q; bestDelta = dy;
+        }
+        if (dx < bestDelta &&
+            BoundaryOnLine(s, false, neighbor.x, (p.y >= center.y) ? 1.0f : -1.0f, &q) &&
+            fabsf(q.x - p.x) + fabsf(q.y - p.y) < 3.0f * snap) {
+            best = q;
+        }
+        p = best;
+    }
+
+    Vector2 local = ShapeWorldToLocal(s, p);
+    if (end == CONN_END_FROM) { c->fromAnchored = true; c->fromAnchor = local; }
+    else                      { c->toAnchored   = true; c->toAnchor   = local; }
+    return true;
+}
+
+void DocConnectionClearAnchor(Connection *c, int end)
+{
+    if (end == CONN_END_FROM) { c->fromAnchored = false; c->fromAnchor = (Vector2){ 0, 0 }; }
+    else                      { c->toAnchored   = false; c->toAnchor   = (Vector2){ 0, 0 }; }
+}
+
+void DocConnectionSnapBend(const Document *doc, Connection *c, int index, float snap)
+{
+    if (index < 0 || index >= c->pointCount) return;
+    int fromIndex = DocFindById(doc, c->fromId);
+    int toIndex   = DocFindById(doc, c->toId);
+    if (fromIndex < 0 || toIndex < 0) return;
+
+    Vector2 prev = (index == 0) ? EndControl(&doc->shapes[fromIndex], c->fromAnchored, c->fromAnchor)
+                                : c->points[index - 1];
+    Vector2 next = (index == c->pointCount - 1)
+                 ? EndControl(&doc->shapes[toIndex], c->toAnchored, c->toAnchor)
+                 : c->points[index + 1];
+    Vector2 *q = &c->points[index];
+
+    // Cada coordenada se alinea con la del vecino más cercano (si está a menos de 'snap')
+    float bestX = snap, bestY = snap, x = q->x, y = q->y;
+    if (fabsf(q->x - prev.x) < bestX) { bestX = fabsf(q->x - prev.x); x = prev.x; }
+    if (fabsf(q->x - next.x) < bestX) { x = next.x; }
+    if (fabsf(q->y - prev.y) < bestY) { bestY = fabsf(q->y - prev.y); y = prev.y; }
+    if (fabsf(q->y - next.y) < bestY) { y = next.y; }
+    q->x = x;
+    q->y = y;
 }

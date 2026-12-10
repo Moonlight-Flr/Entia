@@ -62,7 +62,12 @@ static bool ConnectionsEqual(const Connection *a, const Connection *b)
 {
     if (a->id != b->id || a->fromId != b->fromId || a->toId != b->toId ||
         a->doubleLine != b->doubleLine || a->arrow != b->arrow || a->orthogonal != b->orthogonal ||
-        a->pointCount != b->pointCount || strcmp(a->label, b->label) != 0)
+        a->pointCount != b->pointCount || strcmp(a->label, b->label) != 0 ||
+        a->fromAnchored != b->fromAnchored || a->toAnchored != b->toAnchored)
+        return false;
+    if (a->fromAnchored && (a->fromAnchor.x != b->fromAnchor.x || a->fromAnchor.y != b->fromAnchor.y))
+        return false;
+    if (a->toAnchored && (a->toAnchor.x != b->toAnchor.x || a->toAnchor.y != b->toAnchor.y))
         return false;
     for (int i = 0; i < a->pointCount; i++)
         if (a->points[i].x != b->points[i].x || a->points[i].y != b->points[i].y) return false;

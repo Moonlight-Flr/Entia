@@ -11,6 +11,9 @@
 #define ROTATE_SNAP      15.0f    // con Shift, la rotación salta de 15 en 15 grados
 #define MIN_SIZE         20.0f    // tamaño mínimo de un símbolo (unidades del lienzo)
 #define CONN_HIT          6.0f    // distancia para "atrapar" una conexión (píxeles de pantalla)
+#define SNAP_DISTANCE     8.0f    // "imán" a horizontal/vertical (píxeles de pantalla)
+#define END_RADIUS        5.0f    // radio de los puntos de los extremos (píxeles de pantalla)
+#define DOUBLE_CLICK      0.4     // segundos entre dos clics para que cuenten como doble clic
 #define DEG2RAD_F         0.0174532925f
 #define RAD2DEG_F        57.2957795f
 
@@ -95,6 +98,20 @@ static int BendUnderMouse(const Connection *c, Camera2D cam)
     for (int i = c->pointCount - 1; i >= 0; i--)
         if (Distance(GetWorldToScreen2D(c->points[i], cam), mouse) <= HANDLE_HIT) return i;
     return -1;
+}
+
+// Extremo de la conexión bajo el ratón (CONN_END_FROM / CONN_END_TO), o -1
+static int EndpointUnderMouse(const Connection *c, const Document *doc, Camera2D cam)
+{
+    Vector2 path[CONN_PATH_MAX];
+    int n = DocConnectionPath(doc, c, path);
+    if (n < 2) return -1;
+
+    Vector2 mouse = GetMousePosition();
+    float   dFrom = Distance(GetWorldToScreen2D(path[0], cam), mouse);
+    float   dTo   = Distance(GetWorldToScreen2D(path[n - 1], cam), mouse);
+    if (dFrom > HANDLE_HIT && dTo > HANDLE_HIT) return -1;
+    return (dFrom <= dTo) ? CONN_END_FROM : CONN_END_TO;
 }
 
 // ¿El ratón está sobre el recorrido de la conexión?
@@ -249,12 +266,15 @@ void SelectionToolInit(SelectionTool *t)
     t->bendIndex          = -1;
     t->lastBendIndex      = -1;
     t->lastBendTime       = -1.0;
+    t->endIndex           = -1;
+    t->lastEndIndex       = -1;
+    t->lastEndTime        = -1.0;
 }
 
 bool SelectionToolIsBusy(const SelectionTool *t)
 {
     return t->mode == SELECT_MOVING || t->mode == SELECT_RESIZING || t->mode == SELECT_ROTATING ||
-           t->mode == SELECT_BENDING;
+           t->mode == SELECT_BENDING || t->mode == SELECT_ENDPOINT;
 }
 
 int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Document *doc,
@@ -264,13 +284,15 @@ int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Docu
     if (t->mode == SELECT_RESIZING) return HandleCursor(t->handle);
     if (t->mode == SELECT_ROTATING) return MOUSE_CURSOR_POINTING_HAND;
     if (t->mode == SELECT_BENDING)  return MOUSE_CURSOR_RESIZE_ALL;
+    if (t->mode == SELECT_ENDPOINT) return MOUSE_CURSOR_RESIZE_ALL;
 
     // Conexión seleccionada: sobre un doblez o sobre la línea, flechas de mover
     const Connection *c = SingleConnection(sel, doc);
     if (c != NULL && CheckCollisionPointRec(GetMousePosition(), canvas)) {
         Camera2D cam   = CanvasViewCamera(view, canvas);
         Vector2  world = GetScreenToWorld2D(GetMousePosition(), cam);
-        if (BendUnderMouse(c, cam) >= 0 || OverConnection(c, doc, world, 1.0f / view->zoom))
+        if (EndpointUnderMouse(c, doc, cam) >= 0 || BendUnderMouse(c, cam) >= 0 ||
+            OverConnection(c, doc, world, 1.0f / view->zoom))
             return MOUSE_CURSOR_RESIZE_ALL;
         return -1;
     }
@@ -280,6 +302,19 @@ int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Docu
 
     int handle = HandleUnderMouse(s, CanvasViewCamera(view, canvas), 1.0f / view->zoom);
     return (handle >= 0) ? HandleCursor(handle) : -1;
+}
+
+bool SelectionToolOverHandle(const Selection *sel, const Document *doc,
+                             Rectangle canvas, const CanvasView *view)
+{
+    if (!CheckCollisionPointRec(GetMousePosition(), canvas)) return false;
+    Camera2D cam = CanvasViewCamera(view, canvas);
+
+    const Connection *c = SingleConnection(sel, doc);
+    if (c != NULL) return EndpointUnderMouse(c, doc, cam) >= 0 || BendUnderMouse(c, cam) >= 0;
+
+    const Shape *s = SingleSelected(sel, doc);
+    return s != NULL && HandleUnderMouse(s, cam, 1.0f / view->zoom) >= 0;
 }
 
 void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
@@ -303,11 +338,24 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
         Shape      *single = SingleSelected(sel, doc);
         Connection *conn   = SingleConnection(sel, doc);
         int         handle = (single != NULL) ? HandleUnderMouse(single, cam, px) : -1;
-        int         bend   = (conn != NULL) ? BendUnderMouse(conn, cam) : -1;
+        int         endpt  = (conn != NULL) ? EndpointUnderMouse(conn, doc, cam) : -1;
+        int         bend   = (conn != NULL && endpt < 0) ? BendUnderMouse(conn, cam) : -1;
 
-        if (bend >= 0) {
+        if (endpt >= 0) {
+            // Doble clic sobre un extremo: vuelve a ser automático. Clic simple: se arrastra
+            if (endpt == t->lastEndIndex && GetTime() - t->lastEndTime < DOUBLE_CLICK) {
+                DocConnectionClearAnchor(conn, endpt);
+                t->lastEndIndex = -1;
+                t->mode = SELECT_IDLE;
+            } else {
+                t->lastEndIndex = endpt;
+                t->lastEndTime  = GetTime();
+                t->endIndex     = endpt;
+                t->mode         = SELECT_ENDPOINT;
+            }
+        } else if (bend >= 0) {
             // Doble clic sobre un doblez: se quita. Clic simple: se empieza a arrastrar
-            if (bend == t->lastBendIndex && GetTime() - t->lastBendTime < 0.4) {
+            if (bend == t->lastBendIndex && GetTime() - t->lastBendTime < DOUBLE_CLICK) {
                 ConnectionRemovePoint(conn, bend);
                 t->lastBendIndex = -1;
                 t->mode = SELECT_IDLE;
@@ -389,8 +437,15 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
                 t->mode = SELECT_IDLE;   // ya tiene el máximo de dobleces
         }
         if (conn != NULL && t->mode == SELECT_BENDING &&
-            t->bendIndex >= 0 && t->bendIndex < conn->pointCount)
+            t->bendIndex >= 0 && t->bendIndex < conn->pointCount) {
             conn->points[t->bendIndex] = ClampToPage(world, page);
+            DocConnectionSnapBend(doc, conn, t->bendIndex, SNAP_DISTANCE * px);
+        }
+
+        // Arrastrar un extremo: se desliza por el contorno de su símbolo (sin despegarse).
+        // Solo se fija de verdad cuando el ratón se ha movido (un clic suelto no cambia nada)
+        if (conn != NULL && t->mode == SELECT_ENDPOINT && MovedEnough(mouse, t->pressScreen))
+            DocConnectionSetAnchor(doc, conn, t->endIndex, world, SNAP_DISTANCE * px);
     }
 
     // ---- 3) Soltar ----
@@ -405,8 +460,9 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
                 if (RectContains(box, ShapeVisualBounds(&doc->shapes[i])))
                     SelAdd(sel, doc->shapes[i].id);
         }
-        t->mode   = SELECT_IDLE;
-        t->handle = -1;
+        t->mode     = SELECT_IDLE;
+        t->handle   = -1;
+        t->endIndex = -1;
     }
 }
 
@@ -474,7 +530,8 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
             CanvasDrawConnection(doc, c, 1.5f, COL_ACCENT);
         }
 
-        // Conexión seleccionada sola: sus puntos de doblez
+        // Conexión seleccionada sola: sus puntos de doblez y sus dos extremos
+        // (extremo automático: círculo blanco; fijado a mano: círculo relleno de azul)
         const Connection *conn = SingleConnection(sel, doc);
         if (conn != NULL) {
             float hs = HANDLE_SIZE * px;
@@ -483,6 +540,17 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
                 Rectangle r = { p.x - hs / 2, p.y - hs / 2, hs, hs };
                 DrawRectangleRec(r, WHITE);
                 DrawRectangleLinesEx(r, px, COL_ACCENT);
+            }
+
+            Vector2 path[CONN_PATH_MAX];
+            int     n = DocConnectionPath(doc, conn, path);
+            if (n >= 2) {
+                Vector2 ends[2]     = { path[0], path[n - 1] };
+                bool    anchored[2] = { conn->fromAnchored, conn->toAnchored };
+                for (int e = 0; e < 2; e++) {
+                    DrawCircleV(ends[e], END_RADIUS * px, anchored[e] ? COL_ACCENT : WHITE);
+                    DrawCircleLinesV(ends[e], END_RADIUS * px, COL_ACCENT);
+                }
             }
         }
 
