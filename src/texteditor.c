@@ -74,9 +74,10 @@ static int CaretLine(const TextLayout *layout, int caret)
 // Posición horizontal (lienzo) del cursor de texto dentro de su línea
 static float CaretX(const Shape *s, const TextLayout *layout, int caret)
 {
+    // Se mide desde el inicio de la línea hasta el cursor; así también cuentan los
+    // espacios escritos al final, que el reparto en líneas no incluye
     const TextLine *l = &layout->lines[CaretLine(layout, caret)];
-    int upTo = (caret < l->start + l->length) ? caret : l->start + l->length;
-    return l->x + TextMeasureRange(s->text, l->start, upTo - l->start, layout->fontSize, layout->bold);
+    return l->x + TextMeasureRange(s->text, l->start, caret - l->start, layout->fontSize, layout->bold);
 }
 
 // Posición del texto (en bytes) más cercana a la coordenada x dentro de la línea indicada
@@ -130,8 +131,21 @@ bool TextEditorBegin(TextEditor *e, Document *doc, int shapeId)
     return true;
 }
 
-void TextEditorCommit(TextEditor *e)
+// Quita espacios y saltos de línea al principio y al final
+static void TrimText(char *text)
 {
+    int n = (int)strlen(text);
+    while (n > 0 && (text[n - 1] == ' ' || text[n - 1] == '\n')) text[--n] = '\0';
+
+    int start = 0;
+    while (text[start] == ' ' || text[start] == '\n') start++;
+    if (start > 0) memmove(text, text + start, (size_t)(n - start + 1));
+}
+
+void TextEditorCommit(TextEditor *e, Document *doc)
+{
+    Shape *s = EditedShape(e, doc);
+    if (s != NULL) TrimText(s->text);
     e->active    = false;
     e->selectAll = false;
 }
@@ -157,7 +171,7 @@ void TextEditorUpdate(TextEditor *e, Document *doc)
     // Terminar: Esc descarta, Enter conserva (Mayús+Enter añade una línea)
     if (IsKeyPressed(KEY_ESCAPE)) { TextEditorCancel(e, doc); return; }
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
-        if (!shift) { TextEditorCommit(e); return; }
+        if (!shift) { TextEditorCommit(e, doc); return; }
         ClearIfSelectedAll(e, text);
         InsertAtCaret(e, text, "\n", 1);
         changed = true;

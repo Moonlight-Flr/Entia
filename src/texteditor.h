@@ -20,8 +20,9 @@ void TextEditorInit(TextEditor *e);
 // Empieza a editar el símbolo. Devuelve false si ese símbolo no admite texto
 bool TextEditorBegin(TextEditor *e, Document *doc, int shapeId);
 
-// Termina conservando los cambios
-void TextEditorCommit(TextEditor *e);
+// Termina conservando los cambios (quita los espacios y saltos de línea sobrantes
+// al principio y al final del texto)
+void TextEditorCommit(TextEditor *e, Document *doc);
 
 // Termina descartando los cambios (vuelve el texto original)
 void TextEditorCancel(TextEditor *e, Document *doc);

@@ -1,6 +1,6 @@
 #include "canvas.h"
 #include "theme.h"
-
+#include "scroll.h"
 
 #define ZOOM_MIN          0.10f
 #define ZOOM_MAX          4.00f
@@ -95,7 +95,7 @@ void CanvasViewUpdate(CanvasView *v, Rectangle area, Vector2 pageSize, Tool tool
 
     // --- Rueda del ratón y touchpad (dos dedos) ---
     if (overCanvas) {
-        Vector2 wheel = GetMouseWheelMoveV();
+        Vector2 wheel = ScrollGetMove();
         bool ctrl  = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
         bool shift = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT);
 

@@ -14,6 +14,7 @@
 #include "selection.h"
 #include "selectiontool.h"
 #include "texteditor.h"
+#include "scroll.h"
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -33,6 +34,7 @@ int main(void)
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);   // Esc no cierra la app
     FontsLoad();
+    ScrollInit();
 
     int        panelW    = UI_PANEL_W;   // más adelante se podrá cambiar desde Opciones
     int        activeTab = 1;            // 0 = Archivo, 1 = Inicio, 2 = Opciones
@@ -138,7 +140,7 @@ int main(void)
                     TextEditorClickAt(&editor, &doc, world);   // clic dentro: mover el cursor ahí
                     clickConsumed = true;
                 } else {
-                    TextEditorCommit(&editor);                 // clic fuera: terminar
+                    TextEditorCommit(&editor, &doc);           // clic fuera: terminar
                 }
             } else if (overCanvas && tool == TOOL_SELECT && !PlacementIsActive(&placement)) {
                 int index = DocHitTest(&doc, world);
@@ -209,6 +211,7 @@ int main(void)
             TextEditorDraw(&editor, &doc, L.canvas, &view);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view), status, &zoomInput);
             PlacementDrawPreview(&placement, L.canvas, &view, &doc);   // encima de todo
+            ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado
         EndDrawing();
     }
 
