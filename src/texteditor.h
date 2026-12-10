@@ -12,7 +12,11 @@ typedef struct {
     bool active;                       // ¿se está escribiendo?
     int  targetId;                     // símbolo o conexión que se edita
     int  caret;                        // posición del cursor de texto (en bytes, UTF-8)
-    bool selectAll;                    // todo seleccionado: lo que se escriba sustituye el texto
+    int  anchor;                       // otro extremo de la selección (= caret: nada seleccionado)
+    bool dragging;                     // seleccionando con el ratón (botón pulsado)
+    int  clickCount;                   // clics seguidos: 1 cursor, 2 palabra, 3 todo
+    double  lastClickTime;
+    Vector2 lastClickPos;              // en pantalla (para saber si es el mismo sitio)
     char original[SHAPE_TEXT_MAX];     // texto antes de editar (para poder cancelar con Esc)
 } TextEditor;
 
@@ -31,13 +35,19 @@ void TextEditorCancel(TextEditor *e, Document *doc);
 // Procesa el teclado. Llamar en cada fotograma mientras e->active sea true
 void TextEditorUpdate(TextEditor *e, Document *doc);
 
-// Coloca el cursor de texto en el punto pulsado (coordenadas del lienzo)
+// Clic dentro del texto que se edita (coordenadas del lienzo):
+//   1 clic: coloca el cursor (con Mayús, amplía la selección hasta ahí)
+//   2 clics seguidos: selecciona la palabra · 3 clics: selecciona todo el texto
 void TextEditorClickAt(TextEditor *e, const Document *doc, Vector2 world);
+
+// Mientras se mantiene pulsado el botón tras un clic, arrastrar selecciona el texto.
+// Llamar en cada fotograma mientras e->active sea true
+void TextEditorMouseUpdate(TextEditor *e, const Document *doc, Vector2 world);
 
 // ¿El punto (coordenadas del lienzo) está sobre el símbolo o la etiqueta que se edita?
 bool TextEditorIsOverShape(const TextEditor *e, const Document *doc, Vector2 world);
 
-// Dibuja el cursor de texto (o el resaltado si está todo seleccionado)
+// Dibuja el cursor de texto y el resaltado del texto seleccionado
 void TextEditorDraw(const TextEditor *e, const Document *doc, Rectangle canvas,
                     const CanvasView *view);
 

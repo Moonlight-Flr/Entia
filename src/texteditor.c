@@ -3,7 +3,10 @@
 #include "texteditor.h"
 #include "theme.h"
 
-// ---------- Utilidades internas ----------
+#define MULTI_CLICK_TIME   0.4     // segundos entre clics para que cuenten como doble/triple
+#define MULTI_CLICK_DIST   5.0f    // píxeles de pantalla de margen entre esos clics
+
+// ---------- Texto que se edita ----------
 
 static Shape *EditedShape(const TextEditor *e, const Document *doc)
 {
@@ -36,6 +39,8 @@ static bool EditedLayout(const TextEditor *e, const Document *doc, TextLayout *l
     return c != NULL && DocConnectionLabelLayout(doc, c, layout);
 }
 
+// ---------- UTF-8 y palabras ----------
+
 // En UTF-8 una letra puede ocupar varios bytes: los de continuación son 10xxxxxx
 static bool IsContinuationByte(char c)
 {
@@ -59,6 +64,58 @@ static int NextCharStart(const char *text, int pos)
     return pos;
 }
 
+// Las palabras se separan por espacios y saltos de línea ("0..N" cuenta como una palabra)
+static bool IsSeparator(char c) { return c == ' ' || c == '\n'; }
+
+// Palabra (o grupo de espacios) que contiene la posición 'pos': [*from, *to)
+static void WordAt(const char *text, int pos, int *from, int *to)
+{
+    int n = (int)strlen(text);
+    if (n == 0) { *from = *to = 0; return; }
+    if (pos >= n) pos = PrevCharStart(text, n);   // clic tras el final: la última palabra
+
+    // Si se pulsa justo al final de una palabra (antes de un espacio), cuenta esa palabra
+    if (pos > 0 && IsSeparator(text[pos]) && !IsSeparator(text[pos - 1])) pos = PrevCharStart(text, pos);
+
+    if (text[pos] == '\n') { *from = pos; *to = pos + 1; return; }   // salto de línea suelto
+
+    bool sep = IsSeparator(text[pos]);
+    int  a = pos, b = pos;
+    while (a > 0 && text[a - 1] != '\n' && IsSeparator(text[a - 1]) == sep) a--;
+    while (b < n && text[b] != '\n' && IsSeparator(text[b]) == sep) b++;
+    *from = a;
+    *to   = b;
+}
+
+// Inicio de la palabra anterior / final de la siguiente (Ctrl+flechas)
+static int PrevWordStart(const char *text, int pos)
+{
+    while (pos > 0 && IsSeparator(text[pos - 1])) pos--;
+    while (pos > 0 && !IsSeparator(text[pos - 1])) pos--;
+    return pos;
+}
+
+static int NextWordEnd(const char *text, int pos)
+{
+    int n = (int)strlen(text);
+    while (pos < n && IsSeparator(text[pos])) pos++;
+    while (pos < n && !IsSeparator(text[pos])) pos++;
+    return pos;
+}
+
+// ---------- Selección ----------
+
+static bool HasSelection(const TextEditor *e) { return e->anchor != e->caret; }
+static int  SelFrom(const TextEditor *e)      { return (e->anchor < e->caret) ? e->anchor : e->caret; }
+static int  SelTo(const TextEditor *e)        { return (e->anchor > e->caret) ? e->anchor : e->caret; }
+
+// Coloca el cursor; si 'extend' es false, además se quita la selección
+static void MoveCaret(TextEditor *e, int pos, bool extend)
+{
+    e->caret = pos;
+    if (!extend) e->anchor = pos;
+}
+
 // Borra los bytes [from, to)
 static void EraseRange(char *text, int from, int to)
 {
@@ -66,47 +123,82 @@ static void EraseRange(char *text, int from, int to)
     memmove(text + from, text + to, (size_t)(n - to + 1));   // +1: incluye el '\0'
 }
 
-// Inserta 'bytes' en la posición del cursor (si cabe)
-static void InsertAtCaret(TextEditor *e, char *text, int capacity, const char *bytes, int size)
+// Borra el texto seleccionado (si lo hay). Devuelve true si se borró algo
+static bool DeleteSelection(TextEditor *e, char *text)
 {
-    int n = (int)strlen(text);
-    if (n + size >= capacity) return;
-    memmove(text + e->caret + size, text + e->caret, (size_t)(n - e->caret + 1));
-    memcpy(text + e->caret, bytes, (size_t)size);
-    e->caret += size;
+    if (!HasSelection(e)) return false;
+    int from = SelFrom(e);
+    EraseRange(text, from, SelTo(e));
+    MoveCaret(e, from, false);
+    return true;
 }
 
-// Si está todo seleccionado, lo siguiente que se haga reemplaza el texto entero
-static void ClearIfSelectedAll(TextEditor *e, char *text)
+// Inserta 'bytes' en la posición del cursor (si cabe)
+static bool InsertAtCaret(TextEditor *e, char *text, int capacity, const char *bytes, int size)
 {
-    if (!e->selectAll) return;
-    text[0]      = '\0';
-    e->caret     = 0;
-    e->selectAll = false;
+    int n = (int)strlen(text);
+    if (n + size >= capacity) return false;
+    memmove(text + e->caret + size, text + e->caret, (size_t)(n - e->caret + 1));
+    memcpy(text + e->caret, bytes, (size_t)size);
+    MoveCaret(e, e->caret + size, false);
+    return true;
 }
+
+// Copia el texto seleccionado al portapapeles del sistema
+static void CopySelection(const TextEditor *e, const char *text)
+{
+    if (!HasSelection(e)) return;
+    char buffer[SHAPE_TEXT_MAX];
+    int  size = SelTo(e) - SelFrom(e);
+    memcpy(buffer, text + SelFrom(e), (size_t)size);
+    buffer[size] = '\0';
+    SetClipboardText(buffer);
+}
+
+// Pega el texto del portapapeles (sin caracteres de control, salvo los saltos de línea).
+// Se pega letra a letra, así nunca se corta una letra a medias si no cabe todo
+static void PasteClipboard(TextEditor *e, char *text, int capacity)
+{
+    const char *clip = GetClipboardText();
+    if (clip == NULL) return;
+
+    for (int i = 0; clip[i] != '\0'; ) {
+        int  start = i;
+        char c     = clip[start];
+        i = NextCharStart(clip, i);
+        if (c == '\r') continue;
+        if (c == '\t') c = ' ';
+        if ((unsigned char)c < 32 && c != '\n') continue;
+
+        bool ok = (i - start == 1) ? InsertAtCaret(e, text, capacity, &c, 1)
+                                   : InsertAtCaret(e, text, capacity, clip + start, i - start);
+        if (!ok) break;
+    }
+}
+
+// ---------- Posiciones en el lienzo ----------
 
 static float AbsF(float v) { return (v < 0.0f) ? -v : v; }
 
-// Línea en la que está el cursor de texto
-static int CaretLine(const TextLayout *layout, int caret)
+// Línea en la que está una posición del texto
+static int LineOf(const TextLayout *layout, int pos)
 {
     int line = 0;
     for (int i = 0; i < layout->count; i++)
-        if (layout->lines[i].start <= caret) line = i;
+        if (layout->lines[i].start <= pos) line = i;
     return line;
 }
 
-// Posición horizontal (lienzo) del cursor de texto dentro de su línea
-static float CaretX(const char *text, const TextLayout *layout, int caret)
+// Coordenada x (lienzo) de una posición del texto dentro de su línea. Se mide desde el inicio
+// de la línea; así también cuentan los espacios escritos al final, que el reparto no incluye
+static float XOf(const char *text, const TextLayout *layout, int line, int pos)
 {
-    // Se mide desde el inicio de la línea hasta el cursor; así también cuentan los
-    // espacios escritos al final, que el reparto en líneas no incluye
-    const TextLine *l = &layout->lines[CaretLine(layout, caret)];
-    return l->x + TextMeasureRange(text, l->start, caret - l->start, layout->fontSize, layout->bold);
+    const TextLine *l = &layout->lines[line];
+    return l->x + TextMeasureRange(text, l->start, pos - l->start, layout->fontSize, layout->bold);
 }
 
 // Posición del texto (en bytes) más cercana a la coordenada x dentro de la línea indicada
-static int CaretFromX(const char *text, const TextLayout *layout, int line, float x)
+static int PosFromX(const char *text, const TextLayout *layout, int line, float x)
 {
     const TextLine *l    = &layout->lines[line];
     int             end  = l->start + l->length;
@@ -116,14 +208,24 @@ static int CaretFromX(const char *text, const TextLayout *layout, int line, floa
     for (int pos = l->start; pos < end; ) {
         pos = NextCharStart(text, pos);
         if (pos > end) pos = end;
-        float edge = l->x + TextMeasureRange(text, l->start, pos - l->start,
-                                             layout->fontSize, layout->bold);
+        float edge = XOf(text, layout, line, pos);
         if (AbsF(x - edge) < bestDistance) {
             bestDistance = AbsF(x - edge);
             best = pos;
         }
     }
     return best;
+}
+
+// Posición del texto bajo un punto del lienzo
+// (por encima o por debajo del texto cuentan la primera o la última línea)
+static int PosFromPoint(const char *text, const TextLayout *layout, Vector2 world)
+{
+    if (layout->count == 0) return 0;
+    int line = (world.y < layout->lines[0].y) ? 0
+             : (int)((world.y - layout->lines[0].y) / layout->lineHeight);
+    if (line >= layout->count) line = layout->count - 1;
+    return PosFromX(text, layout, line, world.x);
 }
 
 static bool KeyPressedOrRepeat(int key)
@@ -135,11 +237,9 @@ static bool KeyPressedOrRepeat(int key)
 
 void TextEditorInit(TextEditor *e)
 {
-    e->active      = false;
-    e->targetId    = -1;
-    e->caret       = 0;
-    e->selectAll   = false;
-    e->original[0] = '\0';
+    memset(e, 0, sizeof *e);
+    e->targetId      = -1;
+    e->lastClickTime = -1.0;
 }
 
 bool TextEditorBegin(TextEditor *e, Document *doc, int targetId)
@@ -153,9 +253,11 @@ bool TextEditorBegin(TextEditor *e, Document *doc, int targetId)
     if (text == NULL) return false;
 
     memcpy(e->original, text, (size_t)capacity);
-    e->active    = true;
-    e->caret     = (int)strlen(text);
-    e->selectAll = true;   // al empezar, escribir sustituye el texto por defecto
+    e->active     = true;
+    e->anchor     = 0;                       // al empezar, todo seleccionado:
+    e->caret      = (int)strlen(text);       // escribir sustituye el texto
+    e->dragging   = false;
+    e->clickCount = 0;
     return true;
 }
 
@@ -170,13 +272,19 @@ static void TrimText(char *text)
     if (start > 0) memmove(text, text + start, (size_t)(n - start + 1));
 }
 
+static void Finish(TextEditor *e)
+{
+    e->active   = false;
+    e->dragging = false;
+    e->anchor   = e->caret = 0;
+}
+
 void TextEditorCommit(TextEditor *e, Document *doc)
 {
     int   capacity;
     char *text = EditedText(e, doc, &capacity);
     if (text != NULL) TrimText(text);
-    e->active    = false;
-    e->selectAll = false;
+    Finish(e);
 }
 
 void TextEditorCancel(TextEditor *e, Document *doc)
@@ -184,83 +292,94 @@ void TextEditorCancel(TextEditor *e, Document *doc)
     int   capacity;
     char *text = EditedText(e, doc, &capacity);
     if (text != NULL) memcpy(text, e->original, (size_t)capacity);
-    e->active    = false;
-    e->selectAll = false;
+    Finish(e);
 }
 
 void TextEditorUpdate(TextEditor *e, Document *doc)
 {
     int   capacity;
     char *text = EditedText(e, doc, &capacity);
-    if (text == NULL) { e->active = false; return; }
+    if (text == NULL) { Finish(e); return; }
 
-    bool  ctrl  = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
-    bool  shift = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT);
-    bool  changed = false;
+    bool ctrl    = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+    bool shift   = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT);
+    bool changed = false;
 
     // Terminar: Esc descarta, Enter conserva (Mayús+Enter añade una línea)
     if (IsKeyPressed(KEY_ESCAPE)) { TextEditorCancel(e, doc); return; }
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
         if (!shift) { TextEditorCommit(e, doc); return; }
-        ClearIfSelectedAll(e, text);
+        DeleteSelection(e, text);
         InsertAtCaret(e, text, capacity, "\n", 1);
         changed = true;
     }
 
-    // Ctrl+A: seleccionar todo el texto
-    if (ctrl && IsKeyPressed(KEY_A)) e->selectAll = true;
+    // Ctrl+A: todo · Ctrl+C: copiar · Ctrl+X: cortar · Ctrl+V: pegar
+    int n = (int)strlen(text);
+    if (ctrl && IsKeyPressed(KEY_A)) { e->anchor = 0; e->caret = n; }
+    if (ctrl && IsKeyPressed(KEY_C)) CopySelection(e, text);
+    if (ctrl && IsKeyPressed(KEY_X)) { CopySelection(e, text); changed |= DeleteSelection(e, text); }
+    if (ctrl && IsKeyPressed(KEY_V)) { DeleteSelection(e, text); PasteClipboard(e, text, capacity); changed = true; }
 
-    // Borrar hacia atrás y hacia delante
+    // Borrar: si hay selección, se borra lo seleccionado; si no, la letra (con Ctrl, la palabra)
     if (KeyPressedOrRepeat(KEY_BACKSPACE)) {
-        if (e->selectAll) ClearIfSelectedAll(e, text);
-        else if (e->caret > 0) {
-            int prev = PrevCharStart(text, e->caret);
-            EraseRange(text, prev, e->caret);
-            e->caret = prev;
+        if (!DeleteSelection(e, text) && e->caret > 0) {
+            int from = ctrl ? PrevWordStart(text, e->caret) : PrevCharStart(text, e->caret);
+            EraseRange(text, from, e->caret);
+            MoveCaret(e, from, false);
         }
         changed = true;
     }
     if (KeyPressedOrRepeat(KEY_DELETE)) {
-        if (e->selectAll) ClearIfSelectedAll(e, text);
-        else EraseRange(text, e->caret, NextCharStart(text, e->caret));
+        if (!DeleteSelection(e, text)) {
+            int to = ctrl ? NextWordEnd(text, e->caret) : NextCharStart(text, e->caret);
+            EraseRange(text, e->caret, to);
+        }
         changed = true;
     }
 
-    // Mover el cursor de texto
-    int n = (int)strlen(text);
+    // Mover el cursor de texto. Con Mayús se amplía la selección; con Ctrl, de palabra en palabra.
+    // Sin Mayús, si había selección, la flecha lleva al principio o al final de ella
+    n = (int)strlen(text);
     if (KeyPressedOrRepeat(KEY_LEFT)) {
-        e->caret = e->selectAll ? 0 : PrevCharStart(text, e->caret);
-        e->selectAll = false;
+        int pos = ctrl ? PrevWordStart(text, e->caret) : PrevCharStart(text, e->caret);
+        if (!shift && !ctrl && HasSelection(e)) pos = SelFrom(e);
+        MoveCaret(e, pos, shift);
     }
     if (KeyPressedOrRepeat(KEY_RIGHT)) {
-        e->caret = e->selectAll ? n : NextCharStart(text, e->caret);
-        e->selectAll = false;
+        int pos = ctrl ? NextWordEnd(text, e->caret) : NextCharStart(text, e->caret);
+        if (!shift && !ctrl && HasSelection(e)) pos = SelTo(e);
+        MoveCaret(e, pos, shift);
     }
     if (KeyPressedOrRepeat(KEY_UP) || KeyPressedOrRepeat(KEY_DOWN)) {   // línea anterior / siguiente
-        e->selectAll = false;
         TextLayout layout;
         if (EditedLayout(e, doc, &layout)) {
-            int line   = CaretLine(&layout, e->caret);
-            int target = line + (IsKeyPressed(KEY_DOWN) || IsKeyPressedRepeat(KEY_DOWN) ? 1 : -1);
-            if (target >= 0 && target < layout.count)
-                e->caret = CaretFromX(text, &layout, target, CaretX(text, &layout, e->caret));
+            int line   = LineOf(&layout, e->caret);
+            int target = line + (KeyPressedOrRepeat(KEY_DOWN) ? 1 : -1);
+            int pos    = (target < 0) ? 0 : (target >= layout.count) ? n
+                       : PosFromX(text, &layout, target, XOf(text, &layout, line, e->caret));
+            MoveCaret(e, pos, shift);
         }
     }
-    if (IsKeyPressed(KEY_HOME)) {   // inicio de la línea actual
-        if (e->selectAll) { e->caret = 0; e->selectAll = false; }
-        while (e->caret > 0 && text[e->caret - 1] != '\n') e->caret--;
+    if (IsKeyPressed(KEY_HOME)) {   // inicio de la línea actual (con Ctrl, del texto)
+        int pos = e->caret;
+        if (ctrl) pos = 0;
+        else while (pos > 0 && text[pos - 1] != '\n') pos--;
+        MoveCaret(e, pos, shift);
     }
-    if (IsKeyPressed(KEY_END)) {    // final de la línea actual
-        if (e->selectAll) { e->caret = n; e->selectAll = false; }
-        while (e->caret < n && text[e->caret] != '\n') e->caret++;
+    if (IsKeyPressed(KEY_END)) {    // final de la línea actual (con Ctrl, del texto)
+        int pos = e->caret;
+        if (ctrl) pos = n;
+        else while (pos < n && text[pos] != '\n') pos++;
+        MoveCaret(e, pos, shift);
     }
 
-    // Letras escritas en este fotograma (con tildes, ñ, etc.)
+    // Letras escritas en este fotograma (con tildes, ñ, etc.): sustituyen lo seleccionado
     for (int cp = GetCharPressed(); cp > 0; cp = GetCharPressed()) {
         if (cp < 32 || cp == 127) continue;
         int size = 0;
         const char *bytes = CodepointToUTF8(cp, &size);
-        ClearIfSelectedAll(e, text);
+        DeleteSelection(e, text);
         InsertAtCaret(e, text, capacity, bytes, size);
         changed = true;
     }
@@ -275,15 +394,46 @@ void TextEditorClickAt(TextEditor *e, const Document *doc, Vector2 world)
     int         capacity;
     const char *text = EditedText(e, doc, &capacity);
     TextLayout  layout;
-    if (text == NULL || !EditedLayout(e, doc, &layout) || layout.count == 0) return;
+    if (text == NULL || !EditedLayout(e, doc, &layout)) return;
 
-    // Línea pulsada (si se pulsa por encima o por debajo del texto, la primera o la última)
-    int line = (int)((world.y - layout.lines[0].y) / layout.lineHeight);
-    if (line < 0)             line = 0;
-    if (line >= layout.count) line = layout.count - 1;
+    // ¿Es un clic seguido del anterior, en el mismo sitio? (1 → 2 → 3 → vuelve a 1)
+    Vector2 screen = GetMousePosition();
+    float   dx = screen.x - e->lastClickPos.x, dy = screen.y - e->lastClickPos.y;
+    bool    same = GetTime() - e->lastClickTime < MULTI_CLICK_TIME &&
+                   dx * dx + dy * dy <= MULTI_CLICK_DIST * MULTI_CLICK_DIST;
+    e->clickCount    = same ? e->clickCount % 3 + 1 : 1;
+    e->lastClickTime = GetTime();
+    e->lastClickPos  = screen;
 
-    e->caret     = CaretFromX(text, &layout, line, world.x);
-    e->selectAll = false;
+    int  pos   = PosFromPoint(text, &layout, world);
+    bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+
+    if (e->clickCount == 1) {            // cursor (con Mayús, se amplía la selección)
+        MoveCaret(e, pos, shift);
+        e->dragging = true;
+    } else if (e->clickCount == 2) {     // palabra
+        int from, to;
+        WordAt(text, pos, &from, &to);
+        e->anchor   = from;
+        e->caret    = to;
+        e->dragging = false;
+    } else {                             // todo el texto
+        e->anchor   = 0;
+        e->caret    = (int)strlen(text);
+        e->dragging = false;
+    }
+}
+
+void TextEditorMouseUpdate(TextEditor *e, const Document *doc, Vector2 world)
+{
+    if (!e->dragging) return;
+    if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) { e->dragging = false; return; }
+
+    int         capacity;
+    const char *text = EditedText(e, doc, &capacity);
+    TextLayout  layout;
+    if (text == NULL || !EditedLayout(e, doc, &layout)) return;
+    e->caret = PosFromPoint(text, &layout, world);   // el ancla se queda donde se pulsó
 }
 
 bool TextEditorIsOverShape(const TextEditor *e, const Document *doc, Vector2 world)
@@ -311,17 +461,27 @@ void TextEditorDraw(const TextEditor *e, const Document *doc, Rectangle canvas,
     const Connection *c = EditedConnection(e, doc);
     if (c != NULL) DrawRectangleLinesEx(DocConnectionLabelBounds(doc, c), px, Fade(COL_ACCENT, 0.6f));
 
-    if (e->selectAll && text[0] != '\0') {
-        // Todo seleccionado: fondo azul suave detrás de cada línea
+    if (HasSelection(e)) {
+        // Fondo azul suave detrás de la parte seleccionada de cada línea. Si la selección
+        // sigue en la línea siguiente, se marca también un poco el final (el salto o el espacio)
+        int from = SelFrom(e), to = SelTo(e);
         for (int i = 0; i < layout.count; i++) {
             const TextLine *l = &layout.lines[i];
-            DrawRectangleRec((Rectangle){ l->x - 1, l->y, l->width + 2, layout.lineHeight },
-                             Fade(COL_ACCENT, 0.25f));
+            int  lineEnd = l->start + l->length;
+            int  a = (from > l->start) ? from : l->start;
+            int  b = (to < lineEnd) ? to : lineEnd;
+            bool tail = to > lineEnd && from <= lineEnd && i + 1 < layout.count;
+            if (a > b || (a == b && !tail)) continue;
+
+            float x0 = XOf(text, &layout, i, a), x1 = XOf(text, &layout, i, b);
+            if (tail) x1 += layout.fontSize * 0.3f;
+            DrawRectangleRec((Rectangle){ x0, l->y, x1 - x0, layout.lineHeight }, Fade(COL_ACCENT, 0.25f));
         }
     } else if (((int)(GetTime() * 2.0)) % 2 == 0) {
         // Cursor de texto parpadeante
-        const TextLine *l = &layout.lines[CaretLine(&layout, e->caret)];
-        float           x = CaretX(text, &layout, e->caret);
+        int             line = LineOf(&layout, e->caret);
+        const TextLine *l    = &layout.lines[line];
+        float           x    = XOf(text, &layout, line, e->caret);
         DrawLineEx((Vector2){ x, l->y }, (Vector2){ x, l->y + layout.fontSize * 1.1f },
                    1.5f * px, COL_TEXT);
     }

@@ -301,13 +301,15 @@ static float MaxF(float a, float b) { return (a > b) ? a : b; }
 
 bool ShapeHasEditableText(const Shape *s)
 {
-    return s->type != SHAPE_SPECIALIZATION;
+    (void)s;
+    return true;   // todos, también el triángulo (por defecto "ES", pero puede ser "tipo", "categoría"...)
 }
 
 // Zona interior donde cabe el texto, según la forma:
 //  - rectángulo: la caja menos un margen
 //  - rombo: el rectángulo más grande que cabe dentro (la mitad de ancho y de alto)
 //  - elipse: el rectángulo inscrito (≈ 70 % de ancho y de alto)
+//  - triángulo: una caja alrededor del baricentro
 static Rectangle TextArea(ShapeType type, Rectangle b)
 {
     Vector2 c   = RectCenter(b);
@@ -320,6 +322,9 @@ static Rectangle TextArea(ShapeType type, Rectangle b)
         case SHAPE_RELATION:        w = b.width * 0.5f;                       h = b.height * 0.5f;                       break;
         case SHAPE_IDENT_RELATION:  w = b.width * 0.5f - gap;                 h = b.height * 0.5f - gap;                 break;
         case SHAPE_MULTIVALUED:     w = (b.width - 2 * gap) * 0.70f;          h = (b.height - 2 * gap) * 0.70f;          break;
+        // Triángulo invertido: el texto se centra en el baricentro (a 1/3 de la base). Una caja de
+        // 0,50·ancho × 0,30·alto centrada ahí cabe entera dentro del triángulo
+        case SHAPE_SPECIALIZATION:  w = b.width * 0.50f;                      h = b.height * 0.30f;                      break;
         default:                    w = b.width * 0.70f;                      h = b.height * 0.70f;                      break;
     }
     w = MaxF(w, 1.0f);
@@ -331,7 +336,7 @@ static Rectangle TextArea(ShapeType type, Rectangle b)
 static bool FitsAt(const Shape *s, Rectangle b, float fontSize, TextLayout *out)
 {
     Rectangle area = TextArea(s->type, b);
-    TextLayoutBuild(out, s->text, fontSize, false, area.width);
+    TextLayoutBuild(out, s->text, fontSize, s->type == SHAPE_SPECIALIZATION, area.width);   // el del triángulo, en negrita
     return !out->overflow && TextLayoutHeight(out) <= area.height;
 }
 
@@ -348,9 +353,7 @@ static Vector2 TextAnchor(const Shape *s)
 
 void ShapeLayoutText(const Shape *s, TextLayout *out)
 {
-    if (!ShapeHasEditableText(s)) {
-        TextLayoutBuild(out, s->text, s->fontSize, true, 1e9f);     // "ES": una línea, en negrita
-    } else if (!FitsAt(s, s->bounds, s->fontSize, out)) {
+    if (!FitsAt(s, s->bounds, s->fontSize, out)) {
         // No cabe con su letra: se busca la letra más grande que quepa (búsqueda binaria)
         float lo = SHAPE_MIN_FONT, hi = s->fontSize;
         for (int i = 0; i < 10; i++) {

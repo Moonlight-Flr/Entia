@@ -66,7 +66,7 @@ Vector2     ShapeNearestBoundaryPoint(const Shape *s, Vector2 p);
 // ¿El punto (coordenadas del lienzo) está dentro de la forma del símbolo?
 bool        ShapeHitTest(const Shape *s, Vector2 point);
 
-// ¿Se puede escribir en este símbolo? (el triángulo ES siempre dice "ES")
+// ¿Se puede escribir en este símbolo? (hoy, todos: el triángulo empieza con "ES")
 bool        ShapeHasEditableText(const Shape *s);
 
 // Reparte el texto del símbolo en líneas y las coloca centradas. Si no cabe con su

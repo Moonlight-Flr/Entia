@@ -196,6 +196,9 @@ int main(void)
             }
         }
 
+        // Seleccionar texto arrastrando el ratón (tras pulsar dentro del texto que se edita)
+        if (editor.active) TextEditorMouseUpdate(&editor, &doc, world);
+
         // Panel: desplazamiento con la rueda si no cabe todo
         PaletteUpdate(L.leftPanel);
 
@@ -246,7 +249,7 @@ int main(void)
         char status[200];
         if (editor.active)
             snprintf(status, sizeof status,
-                     "Escribiendo  ·  Enter para terminar  ·  Mayús+Enter: nueva línea  ·  Esc para cancelar");
+                     "Escribiendo  ·  Enter para terminar  ·  Mayús+Enter: nueva línea  ·  Doble clic: palabra  ·  Triple clic: todo  ·  Esc para cancelar");
         else if (ConnectToolIsArmed(&connectTool))
             snprintf(status, sizeof status, "Conexión: %s  ·  %s  ·  Esc para %s",
                      ConnectToolKindName(&connectTool),
