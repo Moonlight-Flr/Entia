@@ -19,6 +19,26 @@ void ConnectionInit(Connection *c, int id, int fromId, int toId, ConnKind kind)
     c->arrow      = (kind == CONN_KIND_ARROW);
 }
 
+// ---------- Puntos de doblez ----------
+
+bool ConnectionInsertPoint(Connection *c, int index, Vector2 p)
+{
+    if (c->pointCount >= CONN_MAX_POINTS) return false;
+    if (index < 0) index = 0;
+    if (index > c->pointCount) index = c->pointCount;
+    memmove(&c->points[index + 1], &c->points[index], (size_t)(c->pointCount - index) * sizeof c->points[0]);
+    c->points[index] = p;
+    c->pointCount++;
+    return true;
+}
+
+void ConnectionRemovePoint(Connection *c, int index)
+{
+    if (index < 0 || index >= c->pointCount) return;
+    memmove(&c->points[index], &c->points[index + 1], (size_t)(c->pointCount - index - 1) * sizeof c->points[0]);
+    c->pointCount--;
+}
+
 // ---------- Geometría ----------
 
 static float Length(Vector2 v) { return sqrtf(v.x * v.x + v.y * v.y); }

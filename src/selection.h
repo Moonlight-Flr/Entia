@@ -30,8 +30,13 @@ void SelPrune(Selection *sel, const Document *doc);
 // Caja que engloba todos los seleccionados. Devuelve false si no hay ninguno
 bool SelBounds(const Selection *sel, const Document *doc, Rectangle *out);
 
-// Desplaza todos los seleccionados
+// Desplaza todos los símbolos seleccionados. Los puntos de doblez de las conexiones
+// cuyos dos extremos se mueven también se desplazan (así la forma de la línea se conserva)
 void SelMove(const Selection *sel, Document *doc, Vector2 delta);
+
+// Activa o desactiva el modo ortogonal en las conexiones seleccionadas.
+// Devuelve false si no había ninguna conexión seleccionada
+bool SelToggleOrthogonal(const Selection *sel, Document *doc);
 
 // Borra del documento todos los seleccionados (símbolos y conexiones) y vacía la selección
 void SelDelete(Selection *sel, Document *doc);

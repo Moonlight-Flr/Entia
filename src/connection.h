@@ -5,9 +5,10 @@
 #include "raylib.h"
 
 #define CONN_MAX_POINTS   16                      // puntos de doblez como máximo
-#define CONN_PATH_MAX     (CONN_MAX_POINTS + 2)   // recorrido completo: extremos + dobleces
+#define CONN_PATH_MAX     (2 * CONN_MAX_POINTS + 4)   // recorrido completo: extremos, dobleces y codos
 #define CONN_LABEL_MAX    64                      // bytes de la etiqueta (UTF-8)
 #define CONN_DOUBLE_GAP   2.5f                    // separación de cada línea al centro (línea doble)
+#define CONN_SIDE_MAX     (2 * CONN_PATH_MAX)     // cada línea de la doble puede tener esquinas en bisel
 
 // Tipos de conexión que ofrece el panel
 typedef enum {
@@ -48,6 +49,13 @@ void  ConnectionDrawPath(const Vector2 *points, int count, bool doubleLine, bool
 
 // Icono del tipo de conexión para el panel
 void  ConnKindDrawIcon(ConnKind kind, Rectangle area, Color color);
+
+// Añade un punto de doblez en la posición 'index' (0 = el más cercano al origen).
+// Devuelve false si ya hay el máximo de puntos
+bool  ConnectionInsertPoint(Connection *c, int index, Vector2 p);
+
+// Quita el punto de doblez 'index'
+void  ConnectionRemovePoint(Connection *c, int index);
 
 // Distancia de un punto al recorrido (al tramo más cercano)
 float PathDistance(const Vector2 *points, int count, Vector2 p);

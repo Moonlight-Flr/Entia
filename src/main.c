@@ -128,6 +128,9 @@ int main(void)
             if (done) SelPrune(&selection, &doc);   // quitar de la selección lo que ya no existe
         }
 
+        // O: modo ortogonal (solo tramos horizontales y verticales) en las conexiones seleccionadas
+        if (!typing && !ctrl && IsKeyPressed(KEY_O)) SelToggleOrthogonal(&selection, &doc);
+
         // Supr: borrar los seleccionados  ·  Ctrl+A: seleccionar todo
         if (!typing && IsKeyPressed(KEY_DELETE)) SelDelete(&selection, &doc);
         if (!typing && ctrl && IsKeyPressed(KEY_A)) SelSelectAll(&selection, &doc);
@@ -227,7 +230,7 @@ int main(void)
         SetCursorIfChanged(cursor);
 
         // Texto de la barra de estado
-        char status[160];
+        char status[200];
         if (editor.active)
             snprintf(status, sizeof status,
                      "Escribiendo  ·  Enter para terminar  ·  Mayús+Enter: nueva línea  ·  Esc para cancelar");
@@ -240,6 +243,9 @@ int main(void)
         else if (PlacementIsActive(&placement))
             snprintf(status, sizeof status, "Colocando: %s  ·  clic en la hoja (Esc para cancelar)",
                      PlacementTypeName(&placement));
+        else if (selection.count == 1 && DocFindConnectionById(&doc, selection.ids[0]) >= 0)
+            snprintf(status, sizeof status,
+                     "Conexión  ·  Arrastra la línea para doblarla  ·  Doble clic en un punto lo quita  ·  O: ortogonal  ·  Supr: borrar");
         else if (selection.count == 1)
             snprintf(status, sizeof status, "1 elemento seleccionado  ·  Doble clic o Enter para escribir  ·  Supr para borrar");
         else if (selection.count > 1)

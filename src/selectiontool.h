@@ -14,7 +14,9 @@ typedef enum {
     SELECT_MOVING,     // arrastrando los símbolos seleccionados
     SELECT_MARQUEE,    // dibujando un recuadro de selección
     SELECT_RESIZING,   // arrastrando un punto de redimensionado
-    SELECT_ROTATING    // arrastrando el punto de rotación (triángulo ES)
+    SELECT_ROTATING,   // arrastrando el punto de rotación (triángulo ES)
+    SELECT_BEND_PENDING, // pulsado sobre una conexión: si se arrastra, se crea un doblez
+    SELECT_BENDING     // arrastrando un punto de doblez de una conexión
 } SelectMode;
 
 typedef struct {
@@ -28,6 +30,9 @@ typedef struct {
     Vector2    applied;              // desplazamiento ya aplicado durante el arrastre
     int        handle;               // punto que se arrastra al redimensionar (0..7)
     Rectangle  startBounds;          // caja del símbolo al empezar a redimensionar
+    int        bendIndex;            // doblez que se arrastra (o donde se insertará uno nuevo)
+    int        lastBendIndex;        // último doblez pulsado (para el doble clic que lo quita)
+    double     lastBendTime;
 } SelectionTool;
 
 void SelectionToolInit(SelectionTool *t);

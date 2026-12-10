@@ -53,10 +53,15 @@ bool   DocSetConnections(Document *doc, const Connection *conns, int count);
 // puntos de doblez). Devuelve el número de puntos, o 0 si falta alguno de los símbolos
 int    DocConnectionPath(const Document *doc, const Connection *c, Vector2 out[CONN_PATH_MAX]);
 
+// Posición donde insertar un doblez nuevo si se arrastra la línea desde 'point'
+// (según el tramo más cercano entre origen, dobleces y destino)
+int    DocConnectionInsertIndex(const Document *doc, const Connection *c, Vector2 point);
+
 // Las dos líneas de una conexión doble, cada una cortada justo en el contorno de los
-// símbolos (así ninguna se queda corta ni se mete dentro). Devuelve el número de puntos
-int    DocConnectionSidePaths(const Document *doc, const Connection *c,
-                              Vector2 left[CONN_PATH_MAX], Vector2 right[CONN_PATH_MAX]);
+// símbolos (así ninguna se queda corta ni se mete dentro). Devuelve false si falta algún símbolo
+bool   DocConnectionSidePaths(const Document *doc, const Connection *c,
+                              Vector2 left[CONN_SIDE_MAX], int *leftCount,
+                              Vector2 right[CONN_SIDE_MAX], int *rightCount);
 
 // Conexión de más arriba a menos de 'tolerance' del punto, o -1 si no hay ninguna
 int    DocHitTestConnection(const Document *doc, Vector2 point, float tolerance);

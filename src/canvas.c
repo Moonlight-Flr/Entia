@@ -146,10 +146,12 @@ void CanvasDrawConnection(const Document *doc, const Connection *c, float lineWi
     if (n < 2) return;
 
     if (c->doubleLine) {
-        Vector2 left[CONN_PATH_MAX], right[CONN_PATH_MAX];
-        int m = DocConnectionSidePaths(doc, c, left, right);
-        ConnectionDrawLines(left,  m, lineWidth, color);
-        ConnectionDrawLines(right, m, lineWidth, color);
+        Vector2 left[CONN_SIDE_MAX], right[CONN_SIDE_MAX];
+        int nl, nr;
+        if (DocConnectionSidePaths(doc, c, left, &nl, right, &nr)) {
+            ConnectionDrawLines(left,  nl, lineWidth, color);
+            ConnectionDrawLines(right, nr, lineWidth, color);
+        }
     } else {
         ConnectionDrawLines(center, n, lineWidth, color);
     }

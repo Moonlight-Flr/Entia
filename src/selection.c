@@ -113,6 +113,34 @@ void SelMove(const Selection *sel, Document *doc, Vector2 delta)
         doc->shapes[index].bounds.x += delta.x;
         doc->shapes[index].bounds.y += delta.y;
     }
+
+    for (int i = 0; i < doc->connCount; i++) {
+        Connection *c = &doc->conns[i];
+        if (!SelContains(sel, c->fromId) || !SelContains(sel, c->toId)) continue;
+        for (int k = 0; k < c->pointCount; k++) {
+            c->points[k].x += delta.x;
+            c->points[k].y += delta.y;
+        }
+    }
+}
+
+bool SelToggleOrthogonal(const Selection *sel, Document *doc)
+{
+    // Si alguna no es ortogonal, todas pasan a serlo; si todas lo son, dejan de serlo
+    bool any = false, allOrthogonal = true;
+    for (int i = 0; i < sel->count; i++) {
+        int index = DocFindConnectionById(doc, sel->ids[i]);
+        if (index < 0) continue;
+        any = true;
+        if (!doc->conns[index].orthogonal) allOrthogonal = false;
+    }
+    if (!any) return false;
+
+    for (int i = 0; i < sel->count; i++) {
+        int index = DocFindConnectionById(doc, sel->ids[i]);
+        if (index >= 0) doc->conns[index].orthogonal = !allOrthogonal;
+    }
+    return true;
 }
 
 void SelDelete(Selection *sel, Document *doc)

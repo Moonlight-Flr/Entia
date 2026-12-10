@@ -80,6 +80,36 @@ static Shape *SingleSelected(const Selection *sel, const Document *doc)
     return (index >= 0) ? &doc->shapes[index] : NULL;
 }
 
+// La conexión seleccionada si hay exactamente una (y nada más seleccionado)
+static Connection *SingleConnection(const Selection *sel, const Document *doc)
+{
+    if (sel->count != 1) return NULL;
+    int index = DocFindConnectionById(doc, sel->ids[0]);
+    return (index >= 0) ? &doc->conns[index] : NULL;
+}
+
+// Punto de doblez bajo el ratón, o -1
+static int BendUnderMouse(const Connection *c, Camera2D cam)
+{
+    Vector2 mouse = GetMousePosition();
+    for (int i = c->pointCount - 1; i >= 0; i--)
+        if (Distance(GetWorldToScreen2D(c->points[i], cam), mouse) <= HANDLE_HIT) return i;
+    return -1;
+}
+
+// ¿El ratón está sobre el recorrido de la conexión?
+static bool OverConnection(const Connection *c, const Document *doc, Vector2 world, float px)
+{
+    Vector2 path[CONN_PATH_MAX];
+    int n = DocConnectionPath(doc, c, path);
+    return n >= 2 && PathDistance(path, n, world) <= CONN_HIT * px;
+}
+
+static Vector2 ClampToPage(Vector2 p, Vector2 page)
+{
+    return (Vector2){ Clampf(p.x, 0.0f, page.x), Clampf(p.y, 0.0f, page.y) };
+}
+
 // Posición en el lienzo de un punto de redimensionado (o del de rotación)
 static Vector2 HandleWorld(const Shape *s, int handle, float px)
 {
@@ -216,11 +246,15 @@ void SelectionToolInit(SelectionTool *t)
     t->applied            = (Vector2){ 0, 0 };
     t->handle             = -1;
     t->startBounds        = (Rectangle){ 0, 0, 0, 0 };
+    t->bendIndex          = -1;
+    t->lastBendIndex      = -1;
+    t->lastBendTime       = -1.0;
 }
 
 bool SelectionToolIsBusy(const SelectionTool *t)
 {
-    return t->mode == SELECT_MOVING || t->mode == SELECT_RESIZING || t->mode == SELECT_ROTATING;
+    return t->mode == SELECT_MOVING || t->mode == SELECT_RESIZING || t->mode == SELECT_ROTATING ||
+           t->mode == SELECT_BENDING;
 }
 
 int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Document *doc,
@@ -229,6 +263,17 @@ int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Docu
     if (t->mode == SELECT_MOVING)   return MOUSE_CURSOR_RESIZE_ALL;
     if (t->mode == SELECT_RESIZING) return HandleCursor(t->handle);
     if (t->mode == SELECT_ROTATING) return MOUSE_CURSOR_POINTING_HAND;
+    if (t->mode == SELECT_BENDING)  return MOUSE_CURSOR_RESIZE_ALL;
+
+    // Conexión seleccionada: sobre un doblez o sobre la línea, flechas de mover
+    const Connection *c = SingleConnection(sel, doc);
+    if (c != NULL && CheckCollisionPointRec(GetMousePosition(), canvas)) {
+        Camera2D cam   = CanvasViewCamera(view, canvas);
+        Vector2  world = GetScreenToWorld2D(GetMousePosition(), cam);
+        if (BendUnderMouse(c, cam) >= 0 || OverConnection(c, doc, world, 1.0f / view->zoom))
+            return MOUSE_CURSOR_RESIZE_ALL;
+        return -1;
+    }
 
     const Shape *s = SingleSelected(sel, doc);
     if (s == NULL || !CheckCollisionPointRec(GetMousePosition(), canvas)) return -1;
@@ -254,11 +299,29 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
         t->pressWorld  = world;
         t->additive    = additive;
 
-        // Primero, los puntos del símbolo seleccionado (tienen prioridad)
-        Shape *single = SingleSelected(sel, doc);
-        int    handle = (single != NULL) ? HandleUnderMouse(single, cam, px) : -1;
+        // Primero, los puntos del símbolo o de la conexión seleccionados (tienen prioridad)
+        Shape      *single = SingleSelected(sel, doc);
+        Connection *conn   = SingleConnection(sel, doc);
+        int         handle = (single != NULL) ? HandleUnderMouse(single, cam, px) : -1;
+        int         bend   = (conn != NULL) ? BendUnderMouse(conn, cam) : -1;
 
-        if (handle == HANDLE_ROTATE) {
+        if (bend >= 0) {
+            // Doble clic sobre un doblez: se quita. Clic simple: se empieza a arrastrar
+            if (bend == t->lastBendIndex && GetTime() - t->lastBendTime < 0.4) {
+                ConnectionRemovePoint(conn, bend);
+                t->lastBendIndex = -1;
+                t->mode = SELECT_IDLE;
+            } else {
+                t->lastBendIndex = bend;
+                t->lastBendTime  = GetTime();
+                t->bendIndex     = bend;
+                t->mode          = SELECT_BENDING;
+            }
+        } else if (conn != NULL && OverConnection(conn, doc, world, px)) {
+            // Pulsar sobre la línea seleccionada: si se arrastra, se crea un doblez ahí
+            t->bendIndex = DocConnectionInsertIndex(doc, conn, world);
+            t->mode      = SELECT_BEND_PENDING;
+        } else if (handle == HANDLE_ROTATE) {
             t->mode = SELECT_ROTATING;
         } else if (handle >= 0) {
             t->mode        = SELECT_RESIZING;
@@ -316,6 +379,18 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
         Shape *single = SingleSelected(sel, doc);
         if (single != NULL && t->mode == SELECT_RESIZING) ApplyResize(t, single, world, page);
         if (single != NULL && t->mode == SELECT_ROTATING) ApplyRotation(single, world, shift, page);
+
+        // Doblar una conexión: al empezar a arrastrar la línea se inserta un punto nuevo
+        Connection *conn = SingleConnection(sel, doc);
+        if (conn != NULL && t->mode == SELECT_BEND_PENDING && MovedEnough(mouse, t->pressScreen)) {
+            if (ConnectionInsertPoint(conn, t->bendIndex, ClampToPage(world, page)))
+                t->mode = SELECT_BENDING;
+            else
+                t->mode = SELECT_IDLE;   // ya tiene el máximo de dobleces
+        }
+        if (conn != NULL && t->mode == SELECT_BENDING &&
+            t->bendIndex >= 0 && t->bendIndex < conn->pointCount)
+            conn->points[t->bendIndex] = ClampToPage(world, page);
     }
 
     // ---- 3) Soltar ----
@@ -397,6 +472,18 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
             const Connection *c = &doc->conns[index];
             CanvasDrawConnection(doc, c, 4.0f * px, Fade(COL_ACCENT, 0.45f));
             CanvasDrawConnection(doc, c, 1.5f, COL_ACCENT);
+        }
+
+        // Conexión seleccionada sola: sus puntos de doblez
+        const Connection *conn = SingleConnection(sel, doc);
+        if (conn != NULL) {
+            float hs = HANDLE_SIZE * px;
+            for (int i = 0; i < conn->pointCount; i++) {
+                Vector2   p = conn->points[i];
+                Rectangle r = { p.x - hs / 2, p.y - hs / 2, hs, hs };
+                DrawRectangleRec(r, WHITE);
+                DrawRectangleLinesEx(r, px, COL_ACCENT);
+            }
         }
 
         // Recuadro de selección
