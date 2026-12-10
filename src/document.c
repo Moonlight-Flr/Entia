@@ -64,3 +64,16 @@ int DocHitTest(const Document *doc, Vector2 point)
         if (ShapeHitTest(&doc->shapes[i], point)) return i;
     return -1;
 }
+
+bool DocSetShapes(Document *doc, const Shape *shapes, int count)
+{
+    if (count > doc->capacity) {
+        Shape *grown = realloc(doc->shapes, (size_t)count * sizeof *grown);
+        if (grown == NULL) return false;
+        doc->shapes   = grown;
+        doc->capacity = count;
+    }
+    if (count > 0) memcpy(doc->shapes, shapes, (size_t)count * sizeof *shapes);
+    doc->count = count;
+    return true;
+}

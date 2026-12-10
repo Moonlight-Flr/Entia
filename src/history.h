@@ -1,0 +1,49 @@
+#ifndef HISTORY_H
+#define HISTORY_H
+
+#include <stdbool.h>
+#include "document.h"
+
+// Deshacer y rehacer.
+//
+// Funciona con "fotos" del documento: se guarda una copia del diagrama cada vez que
+// termina un cambio (al soltar el ratón tras mover o redimensionar, al terminar de
+// escribir...). Deshacer vuelve a la foto anterior; rehacer, a la siguiente.
+// Así no hace falta que cada parte de la app avise de lo que cambia.
+
+#define HISTORY_LIMIT 200   // pasos que se pueden deshacer como máximo
+
+typedef struct {
+    Shape   *shapes;
+    int      count;
+    int      nextId;
+    PageSize page;
+} DocSnapshot;
+
+typedef struct {
+    DocSnapshot *items;
+    int          count;
+    int          capacity;
+} SnapshotStack;
+
+typedef struct {
+    SnapshotStack undo;      // estados anteriores
+    SnapshotStack redo;      // estados deshechos (para rehacer)
+    DocSnapshot   current;   // último estado guardado del documento
+} History;
+
+void HistoryInit(History *h, const Document *doc);
+void HistoryFree(History *h);
+
+// Si el documento ha cambiado desde la última foto, guarda la anterior para poder deshacer.
+// Llamar en cada fotograma cuando no haya ninguna acción a medias (ratón suelto, sin escribir)
+void HistoryTrack(History *h, const Document *doc);
+
+// Deshacer / rehacer. Devuelven false si no hay nada que deshacer o rehacer
+bool HistoryUndo(History *h, Document *doc);
+bool HistoryRedo(History *h, Document *doc);
+
+bool HistoryCanUndo(const History *h);
+bool HistoryCanRedo(const History *h);
+
+#endif

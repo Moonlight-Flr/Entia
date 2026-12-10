@@ -22,6 +22,9 @@ Shape *DocAddShape(Document *doc, ShapeType type, Vector2 center);
 // Elimina el símbolo de la posición 'index'
 void   DocRemoveShapeAt(Document *doc, int index);
 
+// Sustituye todos los símbolos del documento por una copia de 'shapes'.
+// Devuelve false si no hay memoria (el documento queda como estaba)
+bool   DocSetShapes(Document *doc, const Shape *shapes, int count);
 
 // Posición en la lista del símbolo con ese identificador, o -1 si no existe
 int    DocFindById(const Document *doc, int id);

@@ -15,6 +15,7 @@
 #include "selectiontool.h"
 #include "texteditor.h"
 #include "scroll.h"
+#include "history.h"
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -43,6 +44,9 @@ int main(void)
 
     Document doc;
     DocInit(&doc, PAGE_A4);
+
+    History history;
+    HistoryInit(&history, &doc);
 
     Placement placement;
     PlacementInit(&placement);
@@ -103,6 +107,17 @@ int main(void)
         if (!typing && IsKeyPressed(KEY_ESCAPE)) {
             if (PlacementIsActive(&placement)) PlacementCancel(&placement);
             else                               SelClear(&selection);
+        }
+
+        // Ctrl+Z: deshacer  ·  Ctrl+Y o Ctrl+Mayús+Z: rehacer (manteniendo pulsado se repite)
+        if (!typing && ctrl) {
+            bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+            bool keyZ  = IsKeyPressed(KEY_Z) || IsKeyPressedRepeat(KEY_Z);
+            bool keyY  = IsKeyPressed(KEY_Y) || IsKeyPressedRepeat(KEY_Y);
+            bool done  = false;
+            if (keyZ && !shift)        done = HistoryUndo(&history, &doc);
+            else if (keyY || keyZ)     done = HistoryRedo(&history, &doc);
+            if (done) SelPrune(&selection, &doc);   // quitar de la selección lo que ya no existe
         }
 
         // Supr: borrar los seleccionados  ·  Ctrl+A: seleccionar todo
@@ -170,6 +185,11 @@ int main(void)
         // Lienzo: rueda, touchpad y arrastre
         CanvasViewUpdate(&view, L.canvas, pageSize, tool);
 
+        // Historial: cuando no hay nada a medias (ratón suelto, sin escribir), se guarda
+        // el estado si ha cambiado. Así un arrastre o una edición de texto cuentan como un solo paso
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !editor.active)
+            HistoryTrack(&history, &doc);
+
         // Cursor del ratón según lo que se esté haciendo
         int cursor = MOUSE_CURSOR_DEFAULT;
         if (view.panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
@@ -196,7 +216,7 @@ int main(void)
             snprintf(status, sizeof status, "%d símbolos seleccionados  ·  Supr para borrar",
                      selection.count);
         else
-            snprintf(status, sizeof status, "Herramienta: %s",
+            snprintf(status, sizeof status, "Herramienta: %s  ·  Ctrl+Z deshacer  ·  Ctrl+Y rehacer",
                      (tool == TOOL_HAND) ? "Mano (H)" : "Cursor (C)");
 
         // ===== 3) Dibujar =====
@@ -215,6 +235,7 @@ int main(void)
         EndDrawing();
     }
 
+    HistoryFree(&history);
     SelFree(&selection);
     DocFree(&doc);
     FontsUnload();
