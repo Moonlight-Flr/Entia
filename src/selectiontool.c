@@ -396,22 +396,44 @@ static void ApplySegmentShift(SelectionTool *t, Connection *conn, const Document
     float   d   = (world.x - t->pressWorld.x) * nrm.x + (world.y - t->pressWorld.y) * nrm.y;
 
     t->guideOn[0] = t->guideOn[1] = false;
+    float d0 = d, bestDistance = snap;   // gana el ajuste más cercano a donde está el ratón
     if (snap > 0.0f) {
         int   ids[2] = { conn->fromId, conn->toId };
-        float bestDistance = snap;
         for (int k = 0; k < 2; k++) {
             int index = DocFindById(doc, ids[k]);
             if (index < 0) continue;
             Vector2 c  = RectCenter(doc->shapes[index].bounds);
             float   ds = (c.x - a.x) * nrm.x + (c.y - a.y) * nrm.y;
-            if (fabsf(d - ds) < bestDistance) {
-                bestDistance = fabsf(d - ds);
+            if (fabsf(d0 - ds) < bestDistance) {
+                bestDistance = fabsf(d0 - ds);
                 d = ds;
                 // Guía: del centro del símbolo a lo largo del tramo
                 Vector2 a2 = { a.x + nrm.x * ds, a.y + nrm.y * ds }, b2 = { b.x + nrm.x * ds, b.y + nrm.y * ds };
                 Vector2 far = (Distance(c, a2) > Distance(c, b2)) ? a2 : b2;
                 t->guide[0][0] = c;
                 t->guide[0][1] = far;
+                t->guideOn[0]  = true;
+            }
+        }
+    }
+
+    // También se alinea con los demás tramos paralelos de la misma línea: así una
+    // "escalera" se endereza llevando un tramo a la altura del otro
+    if (snap > 0.0f) {
+        for (int k = 0; k + 1 < t->segCount; k++) {
+            if (k == t->segIndex) continue;
+            Vector2 p = t->segPath[k], q = t->segPath[k + 1];
+            float   lk = Distance(p, q);
+            if (lk <= 0.0f) continue;
+            float cross = ((q.x - p.x) * (b.y - a.y) - (q.y - p.y) * (b.x - a.x)) / (lk * len);
+            if (fabsf(cross) > 0.01f) continue;   // no es paralelo
+            float ds = (p.x - a.x) * nrm.x + (p.y - a.y) * nrm.y;
+            if (fabsf(d0 - ds) < bestDistance) {
+                bestDistance = fabsf(d0 - ds);
+                d = ds;
+                Vector2 mid = { (a.x + b.x) / 2 + nrm.x * ds, (a.y + b.y) / 2 + nrm.y * ds };
+                t->guide[0][0] = (Vector2){ (p.x + q.x) / 2, (p.y + q.y) / 2 };
+                t->guide[0][1] = mid;
                 t->guideOn[0]  = true;
             }
         }
@@ -696,6 +718,13 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
 
     // ---- 3) Soltar ----
     if (IsMouseButtonReleased(MOUSE_BUTTON_LEFT) && t->mode != SELECT_IDLE) {
+        // Tras mover dobleces, tramos o extremos, se quitan los dobleces que sobran
+        // (por ejemplo, dos que se han juntado al enderezar la línea)
+        Connection *conn = SingleConnection(sel, doc);
+        if (conn != NULL && (t->mode == SELECT_BENDING || t->mode == SELECT_SEGMENT ||
+                             t->mode == SELECT_ENDPOINT))
+            DocConnectionSimplify(doc, conn);
+
         if (t->mode == SELECT_PENDING && !t->additive && t->pressedWasSelected) {
             // Clic (sin arrastrar) sobre uno de varios seleccionados: queda solo ese
             SelSetSingle(sel, t->pressedId);

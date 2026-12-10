@@ -84,6 +84,10 @@ void   DocConnectionClearAnchor(Connection *c, int end);
 // se alinea con él (el tramo queda perfectamente horizontal o vertical)
 void   DocConnectionSnapBend(const Document *doc, Connection *c, int index, float snap);
 
+// Quita los dobleces que sobran: los que están encima de su vecino o en línea recta con
+// sus dos vecinos (el dibujo no cambia). Se usa al soltar tras mover dobleces o tramos
+void   DocConnectionSimplify(const Document *doc, Connection *c);
+
 // ---------- Mover un tramo en paralelo ----------
 
 // Copia de la conexión con los extremos fijados donde están y un doblez en cada esquina del

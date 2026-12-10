@@ -157,6 +157,69 @@ static bool AnchorLeavesHorizontally(const Shape *s, Vector2 anchor)
     return fabsf(r.x) >= fabsf(r.y);
 }
 
+// ¿Se puede unir en modo ortogonal con una sola recta (sin codos)? Pasa cuando los dos
+// símbolos están "de frente": sus alturas se solapan (recta horizontal) o sus anchuras
+// (recta vertical). Un extremo fijado obliga a usar su altura (o su x). Devuelve los dos
+// puntos de la recta (dentro de cada símbolo si su extremo es automático)
+static bool StraightOrtho(const Shape *from, const Shape *to, const Connection *c,
+                          Vector2 a, Vector2 b, bool horizontal, Vector2 *outA, Vector2 *outB)
+{
+    const float margin = 2.0f;   // que la recta no pase justo rozando el borde
+    Rectangle ra = ShapeVisualBounds(from), rb = ShapeVisualBounds(to);
+    float loA = horizontal ? ra.y : ra.x, hiA = horizontal ? ra.y + ra.height : ra.x + ra.width;
+    float loB = horizontal ? rb.y : rb.x, hiB = horizontal ? rb.y + rb.height : rb.x + rb.width;
+    float va = horizontal ? a.y : a.x, vb = horizontal ? b.y : b.x;
+
+    // Los extremos fijados tienen que salir en esa dirección
+    if (c->fromAnchored && AnchorLeavesHorizontally(from, c->fromAnchor) != horizontal) return false;
+    if (c->toAnchored   && AnchorLeavesHorizontally(to,   c->toAnchor)   != horizontal) return false;
+
+    float level;
+    if (c->fromAnchored && c->toAnchored) {
+        if (fabsf(va - vb) > 0.01f) return false;
+        level = va;
+    } else if (c->fromAnchored) {
+        if (va < loB + margin || va > hiB - margin) return false;
+        level = va;
+    } else if (c->toAnchored) {
+        if (vb < loA + margin || vb > hiA - margin) return false;
+        level = vb;
+    } else {
+        float lo = fmaxf(loA, loB) + margin, hi = fminf(hiA, hiB) - margin;
+        if (lo > hi) return false;
+        level = (va + vb) / 2;
+        if (level < lo) level = lo;
+        if (level > hi) level = hi;
+    }
+
+    *outA = c->fromAnchored ? a : (horizontal ? (Vector2){ a.x, level } : (Vector2){ level, a.y });
+    *outB = c->toAnchored   ? b : (horizontal ? (Vector2){ b.x, level } : (Vector2){ level, b.y });
+    // Un extremo automático empieza dentro de su símbolo (luego se recorta en el contorno)
+    if (!c->fromAnchored && !ShapeHitTest(from, *outA)) return false;
+    if (!c->toAnchored   && !ShapeHitTest(to,   *outB)) return false;
+    return true;
+}
+
+// Quita los puntos intermedios que quedan en línea recta con sus vecinos (sin cambiar el
+// dibujo). Así una línea recta tiene un solo tramo y se mueve entera
+static int RemoveCollinear(Vector2 *p, int n)
+{
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        if (m >= 1 && i + 1 < n) {
+            Vector2 a = p[m - 1], q = p[i], b = p[i + 1];
+            float abx = b.x - a.x, aby = b.y - a.y;
+            float len = sqrtf(abx * abx + aby * aby);
+            float cross = (q.x - a.x) * aby - (q.y - a.y) * abx;
+            float dot1  = (q.x - a.x) * abx + (q.y - a.y) * aby;   // q entre a y b
+            float dot2  = (b.x - q.x) * abx + (b.y - q.y) * aby;
+            if (len > 0.0f && fabsf(cross) / len < 0.01f && dot1 >= 0.0f && dot2 >= 0.0f) continue;
+        }
+        p[m++] = p[i];
+    }
+    return m;
+}
+
 // Recorrido "en bruto": del origen al destino (centros o puntos fijados), pasando por los
 // dobleces. En modo ortogonal se añaden codos para que todos los tramos sean horizontales o verticales
 static int RawPath(const Document *doc, const Connection *c, Vector2 out[CONN_PATH_MAX],
@@ -181,6 +244,15 @@ static int RawPath(const Document *doc, const Connection *c, Vector2 out[CONN_PA
         bool dominantH = fabsf(b.x - a.x) >= fabsf(b.y - a.y);
         bool hA = c->fromAnchored ? AnchorLeavesHorizontally(*from, c->fromAnchor) : dominantH;
         bool hB = c->toAnchored   ? AnchorLeavesHorizontally(*to,   c->toAnchor)   : dominantH;
+
+        // Si los símbolos están de frente, una sola recta (primero en la dirección dominante)
+        Vector2 sa, sb;
+        if (StraightOrtho(*from, *to, c, a, b, dominantH, &sa, &sb) ||
+            StraightOrtho(*from, *to, c, a, b, !dominantH, &sa, &sb)) {
+            out[0] = sa;
+            out[1] = sb;
+            return 2;
+        }
 
         if (hA && hB) {
             float midX = (a.x + b.x) / 2;
@@ -214,7 +286,7 @@ static int RawPath(const Document *doc, const Connection *c, Vector2 out[CONN_PA
 
     PushPoint(out, &n, b);
     if (n < 2) { out[1] = b; n = 2; }   // símbolos en el mismo sitio (caso extremo)
-    return n;
+    return RemoveCollinear(out, n);
 }
 
 // Punto donde la línea que va de 'inside' (dentro del símbolo) a 'outside' cruza su contorno.
@@ -661,6 +733,48 @@ void DocConnectionMoveLabel(const Document *doc, Connection *c, Vector2 center)
     c->labelPlaced = true;
     c->labelT      = t;
     c->labelOffset = offset;
+}
+
+// ---------- Limpiar dobleces sobrantes ----------
+
+void DocConnectionSimplify(const Document *doc, Connection *c)
+{
+    int fromIndex = DocFindById(doc, c->fromId);
+    int toIndex   = DocFindById(doc, c->toId);
+    if (fromIndex < 0 || toIndex < 0) return;
+
+    bool removed = true;
+    while (removed && c->pointCount > 0) {
+        removed = false;
+        for (int i = 0; i < c->pointCount; i++) {
+            Vector2 prev = (i == 0) ? EndControl(&doc->shapes[fromIndex], c->fromAnchored, c->fromAnchor)
+                                    : c->points[i - 1];
+            Vector2 next = (i == c->pointCount - 1)
+                         ? EndControl(&doc->shapes[toIndex], c->toAnchored, c->toAnchor)
+                         : c->points[i + 1];
+            Vector2 q = c->points[i];
+
+            // Doblez encima de su vecino: sobra
+            bool redundant = SegLength(q, prev) < 0.5f || SegLength(q, next) < 0.5f;
+
+            if (!redundant && c->orthogonal) {
+                // Ortogonal: sobra si está en la misma horizontal o vertical que sus dos vecinos
+                bool sameH = fabsf(q.y - prev.y) < 0.5f && fabsf(q.y - next.y) < 0.5f;
+                bool sameV = fabsf(q.x - prev.x) < 0.5f && fabsf(q.x - next.x) < 0.5f;
+                redundant = sameH || sameV;
+            } else if (!redundant) {
+                // Libre: sobra si está en la recta entre sus vecinos
+                Vector2 tmp[3] = { prev, q, next };
+                redundant = RemoveCollinear(tmp, 3) == 2;
+            }
+
+            if (redundant) {
+                ConnectionRemovePoint(c, i);
+                removed = true;
+                break;
+            }
+        }
+    }
 }
 
 // ---------- Mover un tramo en paralelo ----------

@@ -1,0 +1,119 @@
+# Entia — Atajos de teclado y ratón
+
+Lista de trabajo con todos los atajos que tiene la app (o que tenemos reservados).
+Sirve para no repetir ni pisar ninguno, y será la base de la ventana de ayuda (F1)
+y de los apartados de los menús.
+
+Última actualización: paso 12g (corrección de líneas ortogonales).
+
+---
+
+## Herramientas
+
+| Atajo | Acción |
+|---|---|
+| C | Herramienta cursor (seleccionar y mover). También cancela colocar o conectar |
+| H | Herramienta mano (arrastrar el lienzo). También cancela colocar o conectar |
+| Esc | Por orden: cancela colocar un símbolo → suelta el origen de la conexión → desactiva la herramienta de conexión → quita la selección |
+
+## Lienzo y zoom
+
+| Atajo | Acción |
+|---|---|
+| Rueda | Desplazar arriba y abajo |
+| Mayús + rueda | Desplazar a los lados |
+| Touchpad, dos dedos | Desplazar en cualquier dirección |
+| Ctrl + rueda / pellizco en el touchpad | Zoom hacia el cursor |
+| Botón central + arrastrar | Mover el lienzo (con cualquier herramienta) |
+| Ctrl + 0 | Ajustar la hoja a la ventana |
+| Doble clic en el % del zoom | Escribir el zoom a mano |
+
+## Selección
+
+| Atajo | Acción |
+|---|---|
+| Clic | Seleccionar un símbolo, una conexión o una etiqueta |
+| Mayús + clic / Ctrl + clic | Añadir o quitar de la selección |
+| Arrastrar en vacío | Recuadro de selección |
+| Ctrl + A | Seleccionar todo |
+| Supr | Borrar lo seleccionado |
+
+## Mover, redimensionar y girar
+
+| Atajo | Acción |
+|---|---|
+| Arrastrar un símbolo | Moverlo (con guías de alineación si el imán está activo) |
+| Arrastrar un punto de la esquina | Redimensionar manteniendo la proporción |
+| Arrastrar un punto de un lado | Cambiar solo el ancho o solo el alto |
+| Ctrl + arrastrar un punto | Redimensionar desde el centro (crecen los dos lados a la vez) |
+| Arrastrar el punto de giro (triángulo ES) | Girar |
+| Mayús al girar | Girar de 15° en 15° |
+| I | Activar o desactivar el imán (guías y ángulos rectos) |
+| Alt mientras se arrastra | Anular el imán en ese momento |
+
+## Conexiones (con una conexión seleccionada)
+
+| Atajo | Acción |
+|---|---|
+| Arrastrar la línea | Mover ese tramo en paralelo (sin girarlo) |
+| Arrastrar el rombo del centro de un tramo | Crear un doblez |
+| Arrastrar un doblez | Moverlo |
+| Doble clic en un doblez | Quitarlo |
+| Arrastrar un extremo (círculo) | Deslizarlo por el borde del símbolo |
+| Doble clic en un extremo | Volver a calcularlo automáticamente |
+| O | Activar o desactivar el modo ortogonal |
+| Doble clic en la línea / Enter / F2 | Escribir la etiqueta |
+| Arrastrar la etiqueta | Moverla (queda unida a su línea) |
+
+## Texto (símbolos y etiquetas)
+
+| Atajo | Acción |
+|---|---|
+| Doble clic en un símbolo / Enter / F2 | Empezar a escribir (todo el texto queda seleccionado) |
+| Enter | Terminar |
+| Mayús + Enter | Nueva línea |
+| Esc | Cancelar (vuelve el texto anterior) |
+| Clic | Colocar el cursor |
+| Doble clic | Seleccionar la palabra |
+| Triple clic | Seleccionar todo el texto |
+| Arrastrar | Seleccionar con el ratón |
+| Mayús + clic | Ampliar la selección hasta ahí |
+| ← → ↑ ↓ | Mover el cursor |
+| Ctrl + ← → | Saltar de palabra en palabra |
+| Inicio / Fin | Principio o final de la línea |
+| Ctrl + Inicio / Fin | Principio o final del texto |
+| Mayús + cualquiera de los anteriores | Ampliar la selección |
+| Retroceso / Supr | Borrar (lo seleccionado o una letra) |
+| Ctrl + Retroceso / Ctrl + Supr | Borrar la palabra anterior o la siguiente |
+| Ctrl + A | Seleccionar todo el texto |
+| Ctrl + C / Ctrl + X / Ctrl + V | Copiar, cortar y pegar |
+
+## Historial
+
+| Atajo | Acción |
+|---|---|
+| Ctrl + Z | Deshacer (mantener pulsado repite) |
+| Ctrl + Y / Ctrl + Mayús + Z | Rehacer |
+
+---
+
+## Reservados (aún sin hacer)
+
+Previstos para pasos futuros. No usar para otra cosa.
+
+| Atajo | Acción prevista |
+|---|---|
+| F1 | Ventana de ayuda con estos atajos |
+| Ctrl + N / Ctrl + O / Ctrl + S | Nuevo, abrir y guardar |
+| Ctrl + Mayús + S | Guardar como |
+| Ctrl + W | Cerrar pestaña |
+| Ctrl + Tab / Ctrl + Mayús + Tab | Pestaña siguiente / anterior |
+| Ctrl + C / Ctrl + X / Ctrl + V (fuera del texto) | Copiar, cortar y pegar símbolos |
+| Ctrl + D | Duplicar |
+| Ctrl + E | Exportar (PDF o PNG) |
+| G | Mostrar u ocultar la rejilla |
+| Flechas (fuera del texto) | Mover lo seleccionado poco a poco (con Mayús, más) |
+
+## Teclas libres por ahora
+
+A, B, D, E, F, J, K, L, M, N, P, Q, R, S, T, U, V, W, X, Y, Z (solas, sin Ctrl).
