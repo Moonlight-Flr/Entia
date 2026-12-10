@@ -128,13 +128,18 @@ int main(void)
         }
 
         // Clics relacionados con la edición de texto:
-        //  - mientras se escribe, un clic fuera del símbolo termina la edición (conservando el texto)
+        //  - mientras se escribe: clic dentro del símbolo coloca el cursor de texto;
+        //    clic fuera termina la edición (conservando el texto)
         //  - doble clic sobre un símbolo: empezar a escribir en él
         bool clickConsumed = false;
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             if (editor.active) {
-                if (overCanvas && TextEditorIsOverShape(&editor, &doc, world)) clickConsumed = true;
-                else TextEditorCommit(&editor);
+                if (overCanvas && TextEditorIsOverShape(&editor, &doc, world)) {
+                    TextEditorClickAt(&editor, &doc, world);   // clic dentro: mover el cursor ahí
+                    clickConsumed = true;
+                } else {
+                    TextEditorCommit(&editor);                 // clic fuera: terminar
+                }
             } else if (overCanvas && tool == TOOL_SELECT && !PlacementIsActive(&placement)) {
                 int index = DocHitTest(&doc, world);
                 int id    = (index >= 0) ? doc.shapes[index].id : -1;

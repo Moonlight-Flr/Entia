@@ -60,6 +60,46 @@ static void ClearIfSelectedAll(TextEditor *e, char *text)
     e->selectAll = false;
 }
 
+static float AbsF(float v) { return (v < 0.0f) ? -v : v; }
+
+// Línea en la que está el cursor de texto
+static int CaretLine(const TextLayout *layout, int caret)
+{
+    int line = 0;
+    for (int i = 0; i < layout->count; i++)
+        if (layout->lines[i].start <= caret) line = i;
+    return line;
+}
+
+// Posición horizontal (lienzo) del cursor de texto dentro de su línea
+static float CaretX(const Shape *s, const TextLayout *layout, int caret)
+{
+    const TextLine *l = &layout->lines[CaretLine(layout, caret)];
+    int upTo = (caret < l->start + l->length) ? caret : l->start + l->length;
+    return l->x + TextMeasureRange(s->text, l->start, upTo - l->start, layout->fontSize, layout->bold);
+}
+
+// Posición del texto (en bytes) más cercana a la coordenada x dentro de la línea indicada
+static int CaretFromX(const Shape *s, const TextLayout *layout, int line, float x)
+{
+    const TextLine *l    = &layout->lines[line];
+    int             end  = l->start + l->length;
+    int             best = l->start;
+    float           bestDistance = AbsF(x - l->x);
+
+    for (int pos = l->start; pos < end; ) {
+        pos = NextCharStart(s->text, pos);
+        if (pos > end) pos = end;
+        float edge = l->x + TextMeasureRange(s->text, l->start, pos - l->start,
+                                             layout->fontSize, layout->bold);
+        if (AbsF(x - edge) < bestDistance) {
+            bestDistance = AbsF(x - edge);
+            best = pos;
+        }
+    }
+    return best;
+}
+
 static bool KeyPressedOrRepeat(int key)
 {
     return IsKeyPressed(key) || IsKeyPressedRepeat(key);
@@ -152,6 +192,15 @@ void TextEditorUpdate(TextEditor *e, Document *doc)
         e->caret = e->selectAll ? n : NextCharStart(text, e->caret);
         e->selectAll = false;
     }
+    if (KeyPressedOrRepeat(KEY_UP) || KeyPressedOrRepeat(KEY_DOWN)) {   // línea anterior / siguiente
+        e->selectAll = false;
+        TextLayout layout;
+        ShapeLayoutText(s, &layout);
+        int line   = CaretLine(&layout, e->caret);
+        int target = line + (IsKeyPressed(KEY_DOWN) || IsKeyPressedRepeat(KEY_DOWN) ? 1 : -1);
+        if (target >= 0 && target < layout.count)
+            e->caret = CaretFromX(s, &layout, target, CaretX(s, &layout, e->caret));
+    }
     if (IsKeyPressed(KEY_HOME)) {   // inicio de la línea actual
         if (e->selectAll) { e->caret = 0; e->selectAll = false; }
         while (e->caret > 0 && text[e->caret - 1] != '\n') e->caret--;
@@ -173,6 +222,24 @@ void TextEditorUpdate(TextEditor *e, Document *doc)
 
     // Si el texto ya no cabe, el símbolo crece
     if (changed) ShapeGrowToFitText(s, PageGetSize(doc->page));
+}
+
+void TextEditorClickAt(TextEditor *e, const Document *doc, Vector2 world)
+{
+    const Shape *s = EditedShape(e, doc);
+    if (s == NULL) return;
+
+    TextLayout layout;
+    ShapeLayoutText(s, &layout);
+    if (layout.count == 0) return;
+
+    // Línea pulsada (si se pulsa por encima o por debajo del texto, la primera o la última)
+    int line = (int)((world.y - layout.lines[0].y) / layout.lineHeight);
+    if (line < 0)             line = 0;
+    if (line >= layout.count) line = layout.count - 1;
+
+    e->caret     = CaretFromX(s, &layout, line, world.x);
+    e->selectAll = false;
 }
 
 bool TextEditorIsOverShape(const TextEditor *e, const Document *doc, Vector2 world)
@@ -203,15 +270,9 @@ void TextEditorDraw(const TextEditor *e, const Document *doc, Rectangle canvas,
                              Fade(COL_ACCENT, 0.25f));
         }
     } else if (((int)(GetTime() * 2.0)) % 2 == 0) {
-        // Cursor de texto parpadeante: se busca la línea donde está y su posición en ella
-        int line = 0;
-        for (int i = 0; i < layout.count; i++)
-            if (layout.lines[i].start <= e->caret) line = i;
-
-        const TextLine *l = &layout.lines[line];
-        int   upTo = (e->caret < l->start + l->length) ? e->caret : l->start + l->length;
-        float x    = l->x + TextMeasureRange(s->text, l->start, upTo - l->start,
-                                             layout.fontSize, layout.bold);
+        // Cursor de texto parpadeante
+        const TextLine *l = &layout.lines[CaretLine(&layout, e->caret)];
+        float           x = CaretX(s, &layout, e->caret);
         DrawLineEx((Vector2){ x, l->y }, (Vector2){ x, l->y + layout.fontSize * 1.1f },
                    1.5f * px, COL_TEXT);
     }

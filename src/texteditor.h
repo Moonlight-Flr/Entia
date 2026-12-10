@@ -29,6 +29,9 @@ void TextEditorCancel(TextEditor *e, Document *doc);
 // Procesa el teclado. Llamar en cada fotograma mientras e->active sea true
 void TextEditorUpdate(TextEditor *e, Document *doc);
 
+// Coloca el cursor de texto en el punto pulsado (coordenadas del lienzo)
+void TextEditorClickAt(TextEditor *e, const Document *doc, Vector2 world);
+
 // ¿El punto (coordenadas del lienzo) está sobre el símbolo que se edita?
 bool TextEditorIsOverShape(const TextEditor *e, const Document *doc, Vector2 world);
 
