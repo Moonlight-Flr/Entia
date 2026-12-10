@@ -5,6 +5,8 @@
 
 #define DOC_INITIAL_CAPACITY 32
 
+static float SegLength(Vector2 a, Vector2 b);
+
 void DocInit(Document *doc, PageSize page)
 {
     memset(doc, 0, sizeof *doc);
@@ -580,6 +582,18 @@ void DocConnectionSnapBend(const Document *doc, Connection *c, int index, float 
                  ? EndControl(&doc->shapes[toIndex], c->toAnchored, c->toAnchor)
                  : c->points[index + 1];
     Vector2 *q = &c->points[index];
+
+    // Si el doblez queda casi sobre la recta entre sus vecinos (en cualquier ángulo), se
+    // coloca justo encima: la línea vuelve a ser recta y, al soltar, el doblez desaparece
+    if (!c->orthogonal) {
+        float dx = next.x - prev.x, dy = next.y - prev.y;
+        float len2 = dx * dx + dy * dy;
+        if (len2 > 0.0f) {
+            float f = ((q->x - prev.x) * dx + (q->y - prev.y) * dy) / len2;
+            Vector2 on = { prev.x + dx * f, prev.y + dy * f };
+            if (f > 0.0f && f < 1.0f && SegLength(*q, on) < snap) { *q = on; return; }
+        }
+    }
 
     // Cada coordenada se alinea con la del vecino más cercano (si está a menos de 'snap')
     float bestX = snap, bestY = snap, x = q->x, y = q->y;
