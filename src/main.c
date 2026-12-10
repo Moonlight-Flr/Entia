@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "raylib.h"
 #include "theme.h"
 #include "layout.h"
@@ -20,6 +21,8 @@
 #include "ribbon.h"
 #include "clipboard.h"
 #include "settings.h"
+#include "filestate.h"
+#include "appwindow.h"
 
 #define CONN_DOUBLE_CLICK_HIT 6.0f   // distancia para hacer doble clic sobre una línea (píxeles)
 
@@ -50,6 +53,40 @@ static RibbonState MakeRibbonState(const History *history, Tool tool, const Sele
     st.shrinkText   = SettingsGet()->shrinkText;
     SelGetInfo(sel, doc, &st.info);
     return st;
+}
+
+// Antes de guardar, abrir o cerrar: termina la escritura en curso y apunta el último cambio
+// en el historial (así cuenta para saber si hay cambios sin guardar)
+static void SettlePendingEdits(TextEditor *editor, Document *doc, History *history)
+{
+    if (editor->active) TextEditorCommit(editor, doc);
+    HistoryTrack(history, doc);
+}
+
+// Tras abrir o crear un diagrama: historial nuevo, nada seleccionado ni a medias, hoja ajustada
+static void StartFreshSession(History *history, const Document *doc, Selection *sel,
+                              Placement *placement, ConnectTool *connectTool,
+                              CanvasView *view, Rectangle canvas)
+{
+    HistoryFree(history);
+    HistoryInit(history, doc);
+    SelClear(sel);
+    PlacementCancel(placement);
+    ConnectToolCancel(connectTool);
+    CanvasViewFit(view, canvas, PageGetSize(doc->page));
+}
+
+// Título de la ventana: "Entia - Nombre" (con * si hay cambios sin guardar).
+// Solo se cambia cuando hace falta
+static void UpdateWindowTitle(const char *name, bool dirty)
+{
+    static char current[320] = "";
+    char title[320];
+    snprintf(title, sizeof title, "Entia - %s%s", name, dirty ? "*" : "");
+    if (strcmp(title, current) != 0) {
+        SetWindowTitle(title);
+        snprintf(current, sizeof current, "%s", title);
+    }
 }
 
 int main(void)
@@ -102,12 +139,23 @@ int main(void)
     zoomInput.maxLength  = 3;
     zoomInput.digitsOnly = true;
 
+    // Archivo del diagrama (aún sin guardar)
+    FileState file;
+    FileStateReset(&file, &history);
+
     // Al arrancar, la hoja entera se ajusta al espacio disponible
     Layout L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), panelW);
     CanvasViewFit(&view, L.canvas, PageGetSize(doc.page));
 
-    while (!WindowShouldClose())
+    for (;;)
     {
+        // Cerrar la ventana (X): si hay cambios, se pregunta antes. "Cancelar" sigue en la app
+        if (WindowShouldClose()) {
+            SettlePendingEdits(&editor, &doc, &history);
+            if (FileStateConfirmDiscard(&file, &doc, &history)) break;
+            AppCancelClose();
+        }
+
         // ===== 1) Calcular zonas =====
         L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), panelW);
         Vector2      pageSize = PageGetSize(doc.page);
@@ -181,6 +229,16 @@ int main(void)
         if (!typing && IsKeyPressed(KEY_DELETE)) SelDelete(&selection, &doc);
         if (!typing && ctrl && IsKeyPressed(KEY_A)) SelSelectAll(&selection, &doc);
 
+        // Archivo: Ctrl+N nuevo · Ctrl+O abrir · Ctrl+S guardar · Ctrl+Mayús+S guardar como.
+        // (Funcionan también mientras se escribe en un símbolo: el texto se termina antes)
+        RibbonItem fileAction = RB_NONE;
+        if (ctrl && !zoomInput.active && !RibbonIsTyping(&ribbon)) {
+            bool shift = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+            if (IsKeyPressed(KEY_N)) fileAction = RB_NEW;
+            if (IsKeyPressed(KEY_O)) fileAction = RB_OPEN;
+            if (IsKeyPressed(KEY_S)) fileAction = shift ? RB_SAVE_AS : RB_SAVE;
+        }
+
         // Pestañas del menú (Archivo / Inicio / Opciones)
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int tab = UiMenuTabAt(L.menuBar, mouse);
@@ -190,8 +248,10 @@ int main(void)
         // Botones de la pestaña Inicio
         RibbonState ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard);
 
-        if (activeTab == 1) {
-            RibbonAction act = RibbonUpdate(&ribbon, L.ribbon, &ribbonState);
+        {
+            RibbonAction act = RibbonUpdate(&ribbon, L.ribbon, activeTab, &ribbonState);
+            if (act.item == RB_NEW || act.item == RB_OPEN || act.item == RB_SAVE || act.item == RB_SAVE_AS)
+                fileAction = act.item;
             switch (act.item) {
                 case RB_UNDO:
                 case RB_REDO:
@@ -227,8 +287,31 @@ int main(void)
                 case RB_SHRINK:     SettingsGet()->shrinkText = !SettingsGet()->shrinkText; break;
                 default: break;
             }
-        } else if (RibbonIsTyping(&ribbon)) {
-            RibbonCancelTyping(&ribbon);
+        }
+
+        // Acciones de archivo (de la pestaña Archivo o de los atajos)
+        if (fileAction != RB_NONE) {
+            SettlePendingEdits(&editor, &doc, &history);
+            switch (fileAction) {
+                case RB_SAVE:    FileStateSave(&file, &doc, &history, false); break;
+                case RB_SAVE_AS: FileStateSave(&file, &doc, &history, true);  break;
+                case RB_NEW:
+                    if (FileStateConfirmDiscard(&file, &doc, &history)) {
+                        DocFree(&doc);
+                        DocInit(&doc, PAGE_A4);
+                        StartFreshSession(&history, &doc, &selection, &placement, &connectTool, &view, L.canvas);
+                        FileStateReset(&file, &history);
+                    }
+                    break;
+                case RB_OPEN:
+                    if (FileStateConfirmDiscard(&file, &doc, &history) && FileStateOpen(&file, &doc)) {
+                        StartFreshSession(&history, &doc, &selection, &placement, &connectTool, &view, L.canvas);
+                        FileStateOpened(&file, &history);
+                    }
+                    break;
+                default: break;
+            }
+            pageSize = PageGetSize(doc.page);
         }
 
         // Ctrl+0: ajustar la hoja a la ventana
@@ -370,23 +453,30 @@ int main(void)
         // La barra se dibuja con el estado ya actualizado (tras deshacer, borrar...)
         ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard);
 
+        // Nombre del diagrama: en el título de la ventana y en su pestaña (rojo con * si hay
+        // cambios sin guardar, verde si está guardado)
+        char docName[256];
+        FileStateName(&file, docName, sizeof docName);
+        bool dirty = FileStateIsDirty(&file, &history);
+        UpdateWindowTitle(docName, dirty);
+
         // ===== 3) Dibujar =====
         BeginDrawing();
             ClearBackground(COL_WINDOW_BG);
             UiDrawTopBar(L.menuBar, L.ribbon, activeTab);
-            if (activeTab == 1) RibbonDraw(&ribbon, &ribbonState);
+            RibbonDraw(&ribbon, &ribbonState);
             UiDrawLeftPanel(L.leftPanel);
             PaletteDraw(L.leftPanel, ConnectToolIsArmed(&connectTool)
                                      ? ConnectToolHighlightIndex(&connectTool)
                                      : PlacementHighlightIndex(&placement));
-            UiDrawDocArea(L.docTabs, L.canvas, "Sin título", false);
+            UiDrawDocArea(L.docTabs, L.canvas, docName, !dirty);
             CanvasDraw(&view, L.canvas, &doc);
             SelectionToolDraw(&selectTool, &selection, &doc, L.canvas, &view);
             TextEditorDraw(&editor, &doc, L.canvas, &view);
             ConnectToolDraw(&connectTool, L.canvas, &view, &doc);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view), status, &zoomInput);
             PlacementDrawPreview(&placement, L.canvas, &view, &doc);   // encima de todo
-            if (activeTab == 1) RibbonDrawTooltip(&ribbon);   // encima de todo
+            RibbonDrawTooltip(&ribbon);   // encima de todo
 
             ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado
         EndDrawing();

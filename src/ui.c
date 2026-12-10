@@ -115,7 +115,7 @@ void UiDrawTopBar(Rectangle menu, Rectangle ribbon, int activeTab)
         }
     }
 
-    if (activeTab != 1)
+    if (activeTab == 2)
         DrawUiText("(esta pestaña aún está vacía: llegará en próximos pasos)",
                    ribbon.x + 14, ribbon.y + ribbon.height / 2 - 8, 14, COL_TEXT_MUTED);
 }

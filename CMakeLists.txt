@@ -56,6 +56,11 @@ endif()
 # Avisos del compilador: ayudan a detectar errores pronto
 target_compile_options(Entia PRIVATE -Wall -Wextra)
 
+# En Windows: las ventanas estándar de Guardar y Abrir (comdlg32)
+if(WIN32)
+    target_link_libraries(Entia PRIVATE comdlg32)
+endif()
+
 # En Windows: enlazado estático -> un solo .exe sin DLLs extra
 if(MINGW)
     target_link_options(Entia PRIVATE -static)

@@ -20,6 +20,7 @@ typedef struct {
     int         connCount;
     int         nextId;
     PageSize    page;
+    int         stateId;     // número de este estado (sirve para saber si coincide con el guardado)
 } DocSnapshot;
 
 typedef struct {
@@ -32,6 +33,7 @@ typedef struct {
     SnapshotStack undo;      // estados anteriores
     SnapshotStack redo;      // estados deshechos (para rehacer)
     DocSnapshot   current;   // último estado guardado del documento
+    int           lastStateId;
 } History;
 
 void HistoryInit(History *h, const Document *doc);
@@ -47,5 +49,9 @@ bool HistoryRedo(History *h, Document *doc);
 
 bool HistoryCanUndo(const History *h);
 bool HistoryCanRedo(const History *h);
+
+// Número del estado actual del documento. Cambia con cada cambio y vuelve al mismo valor al
+// deshacer o rehacer hasta ese estado: si coincide con el de cuando se guardó, no hay cambios
+int  HistoryStateId(const History *h);
 
 #endif

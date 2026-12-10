@@ -7,7 +7,7 @@
 #include "selection.h"
 #include "textinput.h"
 
-// Botones de la pestaña Inicio
+// Botones de las pestañas Archivo e Inicio
 typedef enum {
     RB_NONE = -1,
     RB_UNDO, RB_REDO,                         // Historial
@@ -19,6 +19,7 @@ typedef enum {
     RB_UL_SOLID, RB_UL_DASHED,                // Subrayado
     RB_DOUBLE, RB_ARROW, RB_ORTHO,            // Conexión
     RB_GRID, RB_MAGNET, RB_SHRINK,            // Preferencias de edición
+    RB_NEW, RB_OPEN, RB_SAVE, RB_SAVE_AS,     // Pestaña Archivo
     RB_COUNT
 } RibbonItem;
 
@@ -45,8 +46,14 @@ typedef struct {
     float      value;
 } RibbonAction;
 
+// Pestañas del menú
+#define RIBBON_TAB_FILE    0
+#define RIBBON_TAB_HOME    1
+#define RIBBON_TAB_OPTIONS 2
+
 typedef struct {
     Rectangle  area;
+    int        tab;               // pestaña cuyos botones se muestran
     Rectangle  rects[RB_COUNT];   // zona de cada botón
     float      separators[8];     // líneas verticales entre grupos (x)
     int        separatorCount;
@@ -66,10 +73,10 @@ bool         RibbonIsTyping(const Ribbon *r);
 // Deja de escribir en el campo (sin aplicar nada)
 void         RibbonCancelTyping(Ribbon *r);
 
-// Procesa el ratón (y el campo si se está escribiendo en él)
-RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, const RibbonState *state);
+// Procesa el ratón (y el campo si se está escribiendo en él) para los botones de la pestaña 'tab'
+RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, int tab, const RibbonState *state);
 
-// Dibuja los botones dentro de la zona de la barra
+// Dibuja los botones de la pestaña (la de la última llamada a RibbonUpdate)
 void         RibbonDraw(const Ribbon *r, const RibbonState *state);
 
 // Dibuja la ayuda del botón bajo el ratón (llamar al final, para que quede encima de todo)

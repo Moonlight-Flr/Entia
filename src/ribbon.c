@@ -67,6 +67,10 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_GRID]         = { KIND_SMALL, true,  "Rejilla",   "Rejilla de 5 mm: los centros se ajustan a ella (G; Alt al arrastrar la anula)" },
     [RB_MAGNET]       = { KIND_SMALL, true,  "Imán",      "Guías de alineación y ángulos rectos (I; Alt al arrastrar lo anula)" },
     [RB_SHRINK]       = { KIND_SMALL, true,  "Reducir letra", "Al encoger un símbolo, reducir la letra (si no, el símbolo no encoge más que su texto)" },
+    [RB_NEW]          = { KIND_BIG,   false, "Nuevo",     "Diagrama nuevo (Ctrl+N)" },
+    [RB_OPEN]         = { KIND_BIG,   false, "Abrir",     "Abrir un diagrama .entia (Ctrl+O)" },
+    [RB_SAVE]         = { KIND_BIG,   false, "Guardar",   "Guardar (Ctrl+S)" },
+    [RB_SAVE_AS]      = { KIND_BIG,   false, "Guardar como", "Guardar con otro nombre o en otra carpeta (Ctrl+Mayús+S)" },
 };
 
 // ¿Está disponible el botón? ¿Está marcado?
@@ -102,6 +106,10 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_GRID:         *enabled = true; *active = st->grid;       break;
         case RB_MAGNET:       *enabled = true; *active = st->magnet;     break;
         case RB_SHRINK:       *enabled = true; *active = st->shrinkText; break;
+        case RB_NEW:
+        case RB_OPEN:
+        case RB_SAVE:
+        case RB_SAVE_AS:      *enabled = true; break;
         default:              *enabled = false; break;
     }
 }
@@ -185,11 +193,23 @@ static void SizeBlock(LayoutPen *c)
     c->x += w + 2.0f;
 }
 
-static void ComputeLayout(Ribbon *r, Rectangle area)
+static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
 {
     r->area = area;
+    r->tab  = tab;
     r->separatorCount = 0;
+    for (int id = 0; id < RB_COUNT; id++) r->rects[id] = (Rectangle){ 0, 0, 0, 0 };   // ocultos
     LayoutPen c = { r, area.x + 8.0f, area.y + BTN_TOP };
+
+    if (tab == RIBBON_TAB_FILE) {
+        Big(&c, RB_NEW);
+        Big(&c, RB_OPEN);
+        Separator(&c);
+        Big(&c, RB_SAVE);
+        Big(&c, RB_SAVE_AS);
+        return;
+    }
+    if (tab != RIBBON_TAB_HOME) return;   // Opciones: aún vacía
 
     Big(&c, RB_UNDO);
     Big(&c, RB_REDO);
@@ -213,10 +233,12 @@ static void ComputeLayout(Ribbon *r, Rectangle area)
     SmallColumn(&c, (RibbonItem[]){ RB_GRID, RB_MAGNET, RB_SHRINK }, 3);
 }
 
+static bool IsVisible(const Ribbon *r, int id) { return r->rects[id].width > 0.0f; }
+
 static RibbonItem ItemAt(const Ribbon *r, Vector2 p)
 {
     for (int id = 0; id < RB_COUNT; id++)
-        if (CheckCollisionPointRec(p, r->rects[id])) return (RibbonItem)id;
+        if (IsVisible(r, id) && CheckCollisionPointRec(p, r->rects[id])) return (RibbonItem)id;
     return RB_NONE;
 }
 
@@ -249,10 +271,11 @@ static void BeginField(Ribbon *r, RibbonItem id, const RibbonState *st)
     TextInputBegin(&r->input, current);
 }
 
-RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, const RibbonState *state)
+RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, int tab, const RibbonState *state)
 {
     RibbonAction action = { RB_NONE, 0.0f };
-    ComputeLayout(r, area);
+    if (tab != RIBBON_TAB_HOME && r->input.active) RibbonCancelTyping(r);
+    ComputeLayout(r, area, tab);
 
     Vector2    mouse = GetMousePosition();
     RibbonItem over  = CheckCollisionPointRec(mouse, area) ? ItemAt(r, mouse) : RB_NONE;
@@ -414,6 +437,38 @@ static void SameSizeIcon(Rectangle b, Color col)
     DrawLineEx((Vector2){ b.x + 7, b.y + 9 }, (Vector2){ b.x + 9, b.y + 9 }, 1.0f, col);
 }
 
+static void NewFileIcon(Rectangle b, Color col)
+{
+    // Hoja con la esquina doblada
+    Vector2 p[5] = { { b.x + 4, b.y + 1 }, { b.x + 13, b.y + 1 }, { b.x + 18, b.y + 6 },
+                     { b.x + 18, b.y + 21 }, { b.x + 4, b.y + 21 } };
+    GfxStrokePolygon(p, 5, 1.4f, col);
+    DrawLineEx((Vector2){ b.x + 13, b.y + 1 }, (Vector2){ b.x + 13, b.y + 6 }, 1.2f, col);
+    DrawLineEx((Vector2){ b.x + 13, b.y + 6 }, (Vector2){ b.x + 18, b.y + 6 }, 1.2f, col);
+}
+
+static void FolderIcon(Rectangle b, Color col)
+{
+    Vector2 p[6] = { { b.x + 1, b.y + 4 }, { b.x + 8, b.y + 4 }, { b.x + 10, b.y + 6.5f },
+                     { b.x + 21, b.y + 6.5f }, { b.x + 21, b.y + 19 }, { b.x + 1, b.y + 19 } };
+    GfxStrokePolygon(p, 6, 1.4f, col);
+    DrawLineEx((Vector2){ b.x + 1, b.y + 9.5f }, (Vector2){ b.x + 21, b.y + 9.5f }, 1.2f, col);
+}
+
+static void FloppyIcon(Rectangle b, bool saveAs, Color col)
+{
+    float x = b.x + 2, y = b.y + 2, s = 18;
+    Vector2 p[5] = { { x, y }, { x + s - 4, y }, { x + s, y + 4 }, { x + s, y + s }, { x, y + s } };
+    GfxStrokePolygon(p, 5, 1.4f, col);
+    DrawRectangleLinesEx((Rectangle){ x + 4, y, 8, 5.5f }, 1.1f, col);          // chapa de arriba
+    DrawRectangleLinesEx((Rectangle){ x + 3.5f, y + 10, 11, 8 }, 1.1f, col);   // etiqueta
+    if (saveAs) {   // lápiz pequeño encima: "con otro nombre"
+        DrawRectangleRec((Rectangle){ x + 9, y + 9, 12, 12 }, COL_PANEL);
+        DrawLineEx((Vector2){ x + 11, y + 19 }, (Vector2){ x + 19.5f, y + 10.5f }, 2.6f, col);
+        DrawLineEx((Vector2){ x + 10, y + 20 }, (Vector2){ x + 11, y + 19 }, 1.2f, col);
+    }
+}
+
 static void GridIcon(Rectangle b, Color col)
 {
     for (int i = 0; i < 4; i++) {
@@ -476,6 +531,10 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_ARROW:     ConnKindDrawIcon(CONN_KIND_ARROW, box, col);  break;
         case RB_ORTHO:     OrthoIcon(box, col); break;
         case RB_GRID:      GridIcon(box, col); break;
+        case RB_NEW:       NewFileIcon(box, col); break;
+        case RB_OPEN:      FolderIcon(box, col); break;
+        case RB_SAVE:      FloppyIcon(box, false, col); break;
+        case RB_SAVE_AS:   FloppyIcon(box, true, col); break;
         case RB_MAGNET:    MagnetIcon(box, col); break;
         case RB_SHRINK:    ShrinkTextIcon(box, col); break;
         default: break;
@@ -551,6 +610,7 @@ void RibbonDraw(const Ribbon *r, const RibbonState *state)
 
     Vector2 mouse = GetMousePosition();
     for (int id = 0; id < RB_COUNT; id++) {
+        if (!IsVisible(r, id)) continue;   // botón de otra pestaña
         bool enabled, active;
         ItemStatus((RibbonItem)id, state, &enabled, &active);
         const ItemDef *d    = &ITEMS[id];

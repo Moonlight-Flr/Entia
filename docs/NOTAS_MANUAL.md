@@ -81,3 +81,12 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - **Desactivado** (por defecto): al encoger un símbolo, su letra no cambia; el símbolo no se
   puede hacer más pequeño de lo que necesita su texto.
 - **Activado**: al encoger, la letra se reduce para que el texto quepa (hasta un mínimo de 6).
+
+## Guardar y abrir
+- Los diagramas se guardan en archivos **.entia** (texto; se pueden abrir con el Bloc de notas).
+- El nombre del diagrama aparece en el título de la ventana y en su pestaña: **rojo con `*`**
+  si hay cambios sin guardar, **verde** si está guardado. Si se deshacen los cambios hasta
+  volver a lo guardado, vuelve a verde.
+- Al cerrar la ventana, abrir otro diagrama o crear uno nuevo con cambios sin guardar, Entia
+  pregunta si se guardan (Sí = guardar, No = descartar, Cancelar = seguir donde estaba).
+- Si un archivo está dañado, se abre lo que se pueda leer y se omite lo demás.

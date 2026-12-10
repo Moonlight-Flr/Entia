@@ -36,6 +36,7 @@ static bool SnapshotTake(DocSnapshot *snap, const Document *doc)
     snap->connCount = doc->connCount;
     snap->nextId    = doc->nextId;
     snap->page      = doc->page;
+    snap->stateId   = 0;   // lo pone quien guarda la foto en el historial
     return true;
 }
 
@@ -151,6 +152,7 @@ void HistoryTrack(History *h, const Document *doc)
     DocSnapshot now;
     if (!SnapshotTake(&now, doc)) return;
 
+    now.stateId = ++h->lastStateId;
     StackPush(&h->undo, h->current);   // el estado anterior pasa a poder deshacerse
     h->current = now;
     StackClear(&h->redo);              // un cambio nuevo anula lo que se podía rehacer
@@ -184,3 +186,4 @@ bool HistoryRedo(History *h, Document *doc)
 
 bool HistoryCanUndo(const History *h) { return h->undo.count > 0; }
 bool HistoryCanRedo(const History *h) { return h->redo.count > 0; }
+int  HistoryStateId(const History *h) { return h->current.stateId; }
