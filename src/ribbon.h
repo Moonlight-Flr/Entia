@@ -44,6 +44,8 @@ typedef struct {
     TextInput  fontInput;         // campo del tamaño de letra
     RibbonItem hover;             // botón bajo el ratón
     double     hoverStart;        // desde cuándo (para mostrar la ayuda)
+    RibbonItem held;              // botón − o + que se mantiene pulsado (se repite)
+    double     nextRepeat;        // cuándo toca la siguiente repetición
 } Ribbon;
 
 void         RibbonInit(Ribbon *r);

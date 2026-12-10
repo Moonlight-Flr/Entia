@@ -86,6 +86,41 @@ void ConnectionDrawArrowHead(Vector2 prev, Vector2 tip, float lineWidth, Color c
     DrawLineEx(tip, (Vector2){ base.x - n.x * ARROW_HALF, base.y - n.y * ARROW_HALF }, lineWidth, color);
 }
 
+// Corte de los segmentos a-b y c-d: parámetro 't' a lo largo de a-b (false si no se cortan)
+static bool SegmentIntersect(Vector2 a, Vector2 b, Vector2 c, Vector2 d, float *t)
+{
+    float rx = b.x - a.x, ry = b.y - a.y, sx = d.x - c.x, sy = d.y - c.y;
+    float den = rx * sy - ry * sx;
+    if (den > -1e-6f && den < 1e-6f) return false;        // paralelos
+    float qx = c.x - a.x, qy = c.y - a.y;
+    float tt = (qx * sy - qy * sx) / den;                 // a lo largo de a-b
+    float uu = (qx * ry - qy * rx) / den;                 // a lo largo de c-d
+    if (tt < 0.0f || tt > 1.0f || uu < 0.0f || uu > 1.0f) return false;
+    *t = tt;
+    return true;
+}
+
+void ConnectionClipToArrow(Vector2 prev, Vector2 tip, Vector2 *side, int count)
+{
+    if (count < 2) return;
+    Vector2 dir = { tip.x - prev.x, tip.y - prev.y };
+    float   len = Length(dir);
+    if (len <= 0.0f) return;
+
+    Vector2 u    = { dir.x / len, dir.y / len };
+    Vector2 n    = { -u.y, u.x };
+    Vector2 base = { tip.x - u.x * ARROW_LENGTH, tip.y - u.y * ARROW_LENGTH };
+    Vector2 wing[2] = { { base.x + n.x * ARROW_HALF, base.y + n.y * ARROW_HALF },
+                        { base.x - n.x * ARROW_HALF, base.y - n.y * ARROW_HALF } };
+
+    // El último tramo de la línea se corta con el lado de la punta que encuentre primero
+    Vector2 a = side[count - 2], b = side[count - 1];
+    float   best = 2.0f, t;
+    for (int k = 0; k < 2; k++)
+        if (SegmentIntersect(a, b, tip, wing[k], &t) && t < best) best = t;
+    if (best <= 1.0f) side[count - 1] = (Vector2){ a.x + (b.x - a.x) * best, a.y + (b.y - a.y) * best };
+}
+
 void ConnectionDrawPath(const Vector2 *points, int count, bool doubleLine, bool arrow,
                         float lineWidth, Color color)
 {

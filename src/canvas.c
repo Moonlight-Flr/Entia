@@ -151,6 +151,10 @@ void CanvasDrawConnection(const Document *doc, const Connection *c, float lineWi
         Vector2 left[CONN_SIDE_MAX], right[CONN_SIDE_MAX];
         int nl, nr;
         if (DocConnectionSidePaths(doc, c, left, &nl, right, &nr)) {
+            if (c->arrow) {   // las dos líneas terminan donde tocan la punta de la flecha
+                ConnectionClipToArrow(center[n - 2], center[n - 1], left,  nl);
+                ConnectionClipToArrow(center[n - 2], center[n - 1], right, nr);
+            }
             ConnectionDrawLines(left,  nl, lineWidth, color);
             ConnectionDrawLines(right, nr, lineWidth, color);
         }

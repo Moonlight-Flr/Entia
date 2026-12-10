@@ -1,0 +1,46 @@
+# Entia — Notas para el manual de usuario
+
+Apuntes que irán en la ayuda (F1) o en el manual: comportamientos que conviene explicar
+porque pueden sorprender al usuario, aunque no son fallos.
+
+---
+
+## Conexiones
+
+### Extremos fijados a mano
+- Al arrastrar un extremo de una conexión, ese extremo queda **fijado** (círculo azul) en ese
+  punto del borde del símbolo. Aunque luego se mueva el símbolo, el extremo sigue en el
+  mismo sitio del borde.
+- Si después se mueven los símbolos a otra posición, la línea puede quedar atravesando un
+  símbolo, porque sale del punto que se eligió a mano (y más aún si tiene dobleces).
+- **Solución:** doble clic sobre el círculo azul para que el extremo vuelva a ser
+  automático (círculo blanco). Después se puede volver a colocar la línea arrastrándola
+  en paralelo.
+- Mover un tramo en paralelo también fija los extremos.
+
+### Dobleces
+- Arrastrar el rombo pequeño del centro de un tramo crea un doblez.
+- Doble clic sobre un doblez lo quita.
+- Si un doblez queda en línea recta con sus vecinos (el imán ayuda a dejarlo justo), al
+  soltar desaparece solo.
+
+### Modo ortogonal
+- Si los dos símbolos están "de frente" (sus alturas o sus anchuras se solapan), la
+  conexión es una sola recta; si no, se forman codos.
+- Para enderezar una escalera: arrastrar un tramo hasta la altura del otro; el imán los
+  junta y al soltar queda una sola recta.
+
+### Línea doble
+- Las dos líneas son siempre paralelas. Si una pasa justo junto a una punta o esquina del
+  símbolo sin tocarlo, termina a la misma altura que la otra (corte recto).
+
+### Notación
+- Una conexión puede ser a la vez **doble** (participación total) y con **flecha**
+  (cardinalidad "a uno"): son propiedades independientes.
+- En la notación de Silberschatz las flechas apuntan a **entidades**, no a rombos.
+
+## Imán (guías de alineación)
+- Tecla **I**: activar o desactivar el imán. **Alt** mientras se arrastra: lo anula solo en
+  ese momento.
+- El imán actúa al mover símbolos (centros alineados, conexiones rectas), dobleces,
+  extremos y tramos.

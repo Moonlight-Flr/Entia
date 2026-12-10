@@ -56,6 +56,11 @@ void  ConnectionDrawLines(const Vector2 *points, int count, float lineWidth, Col
 // Punta de flecha abierta (en forma de "V") en 'tip', apuntando en la dirección prev -> tip
 void  ConnectionDrawArrowHead(Vector2 prev, Vector2 tip, float lineWidth, Color color);
 
+// Línea doble con flecha: recorta el final de una de las dos líneas justo donde toca un lado
+// de la punta (así la doble no atraviesa la flecha). 'prev' y 'tip' son los dos últimos
+// puntos del recorrido central; 'side' es una de las dos líneas
+void  ConnectionClipToArrow(Vector2 prev, Vector2 tip, Vector2 *side, int count);
+
 // Dibuja un recorrido con el estilo indicado, de forma aproximada (sin ajustar la línea doble
 // al contorno de los símbolos). Sirve para la vista previa y los iconos del panel
 

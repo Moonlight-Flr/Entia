@@ -166,7 +166,8 @@ static bool AnchorLeavesHorizontally(const Shape *s, Vector2 anchor)
 static bool StraightOrtho(const Shape *from, const Shape *to, const Connection *c,
                           Vector2 a, Vector2 b, bool horizontal, Vector2 *outA, Vector2 *outB)
 {
-    const float margin = 2.0f;   // que la recta no pase justo rozando el borde
+    // Que la recta no pase rozando el borde (con línea doble, que quepan las dos líneas)
+    const float margin = c->doubleLine ? CONN_DOUBLE_GAP + 3.0f : 2.0f;
     Rectangle ra = ShapeVisualBounds(from), rb = ShapeVisualBounds(to);
     float loA = horizontal ? ra.y : ra.x, hiA = horizontal ? ra.y + ra.height : ra.x + ra.width;
     float loB = horizontal ? rb.y : rb.x, hiB = horizontal ? rb.y + rb.height : rb.x + rb.width;
@@ -353,23 +354,44 @@ static Vector2 SegmentNormal(Vector2 a, Vector2 b)
     return (len > 0.0f) ? (Vector2){ -dy / len, dx / len } : (Vector2){ 0, 0 };
 }
 
-// Extremo de una de las dos líneas de una conexión doble cuando el extremo está fijado:
-// esa línea está desplazada y puede quedar un poco dentro o un poco fuera del símbolo.
-// Se alarga hacia atrás y se corta en su propio cruce con el contorno. Si la línea pasa
-// casi rozando el símbolo y no llega a cortarlo, se lleva al punto del contorno más cercano
-static Vector2 ClipAnchoredSide(const Shape *s, Vector2 end, Vector2 next)
+// Extremo de una de las dos líneas de una conexión doble. Las dos líneas son siempre rectas
+// y paralelas a la del centro (nunca se doblan al final). Cada una termina:
+//   - donde entra en el símbolo, si lo toca (viniendo de 'next');
+//   - si pasa por fuera (por ejemplo, junto a la punta de un rombo o la esquina de un
+//     rectángulo), a la misma altura que el final de la línea central ('cap'), como si
+//     las dos acabaran en un corte recto perpendicular
+static Vector2 ClipSideEnd(const Shape *s, Vector2 end, Vector2 next, Vector2 cap)
 {
     float dx = end.x - next.x, dy = end.y - next.y;
     float len = sqrtf(dx * dx + dy * dy);
     if (len <= 0.0f || ShapeHitTest(s, next)) return end;
-    if (ShapeHitTest(s, end)) return ExitPoint(s, end, next);
+    Vector2 u = { dx / len, dy / len };
 
-    for (int k = 1; k <= 4; k++) {
-        float   back   = k * 2.0f * CONN_DOUBLE_GAP;
-        Vector2 behind = { end.x + dx / len * back, end.y + dy / len * back };
-        if (ShapeHitTest(s, behind)) return ExitPoint(s, behind, next);
+    // Punto de esta línea a la altura del final de la central (el corte perpendicular)
+    float   tCap = (cap.x - next.x) * u.x + (cap.y - next.y) * u.y;
+    Vector2 atCap = { next.x + u.x * tCap, next.y + u.y * tCap };
+    float   limit = tCap + 2.0f * CONN_DOUBLE_GAP;   // no se mete más allá en el símbolo
+
+    // Desde 'next' hacia delante: primer punto dentro y, entre ese y el anterior, el cruce
+    float   reach = len + s->bounds.width + s->bounds.height;
+    Vector2 outside = next;
+    for (int k = 1; k <= 96; k++) {
+        float   t = reach * (float)k / 96.0f;
+        if (t > limit) break;
+        Vector2 q = { next.x + u.x * t, next.y + u.y * t };
+        if (ShapeHitTest(s, q)) {
+            Vector2 a = q, b = outside;   // a dentro, b fuera
+            for (int i = 0; i < 24; i++) {
+                Vector2 mid = { (a.x + b.x) / 2, (a.y + b.y) / 2 };
+                if (ShapeHitTest(s, mid)) a = mid; else b = mid;
+            }
+            return b;
+        }
+        outside = q;
     }
-    return ShapeNearestBoundaryPoint(s, end);
+
+    // No toca el símbolo (o lo tocaría demasiado lejos): corte recto a la altura del centro
+    return atCap;
 }
 
 static void PushSide(Vector2 *out, int *n, Vector2 center, Vector2 offset, float distance)
@@ -387,6 +409,11 @@ bool DocConnectionSidePaths(const Document *doc, const Connection *c,
     int n = TrimmedPath(doc, c, center, &from, &to);
     *leftCount = *rightCount = 0;
     if (n < 2) return false;
+
+    // Final de la línea central en cada extremo (sobre el contorno): ahí se "cortan" las dos
+    // líneas cuando pasan por fuera del símbolo
+    Vector2 capFrom = c->fromAnchored ? center[0]     : ExitPoint(from, center[0], center[1]);
+    Vector2 capTo   = c->toAnchored   ? center[n - 1] : ExitPoint(to, center[n - 1], center[n - 2]);
 
     const float g = CONN_DOUBLE_GAP;
     int nl = 0, nr = 0;
@@ -433,21 +460,11 @@ bool DocConnectionSidePaths(const Document *doc, const Connection *c,
         }
     }
 
-    // Cada línea se corta en su propio punto de cruce con el contorno de cada símbolo
-    if (c->fromAnchored) {
-        left[0]  = ClipAnchoredSide(from, left[0],  left[1]);
-        right[0] = ClipAnchoredSide(from, right[0], right[1]);
-    } else {
-        left[0]  = ExitPoint(from, left[0],  left[1]);
-        right[0] = ExitPoint(from, right[0], right[1]);
-    }
-    if (c->toAnchored) {
-        left[nl - 1]  = ClipAnchoredSide(to, left[nl - 1],  left[nl - 2]);
-        right[nr - 1] = ClipAnchoredSide(to, right[nr - 1], right[nr - 2]);
-    } else {
-        left[nl - 1]  = ExitPoint(to, left[nl - 1],  left[nl - 2]);
-        right[nr - 1] = ExitPoint(to, right[nr - 1], right[nr - 2]);
-    }
+    // Cada línea se corta en su propio cruce con el contorno de cada símbolo
+    left[0]       = ClipSideEnd(from, left[0],       left[1],       capFrom);
+    right[0]      = ClipSideEnd(from, right[0],      right[1],      capFrom);
+    left[nl - 1]  = ClipSideEnd(to,   left[nl - 1],  left[nl - 2],  capTo);
+    right[nr - 1] = ClipSideEnd(to,   right[nr - 1], right[nr - 2], capTo);
 
     *leftCount  = nl;
     *rightCount = nr;

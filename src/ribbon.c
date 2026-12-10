@@ -16,6 +16,8 @@
 #define FONT_FIELD_W  40.0f     // ancho del campo del tamaño de letra
 #define TOOLTIP_DELAY  0.5      // segundos con el ratón encima antes de mostrar la ayuda
 #define TOOLTIP_FONT  13
+#define REPEAT_DELAY   0.45     // segundos manteniendo − o + antes de empezar a repetir
+#define REPEAT_EVERY   0.07     // segundos entre repeticiones
 
 #define RB_PI         3.14159265f
 #define COL_DISABLED  (Color){ 175, 180, 188, 255 }
@@ -120,6 +122,7 @@ void RibbonInit(Ribbon *r)
     r->fontInput.maxLength  = 2;
     r->fontInput.digitsOnly = true;
     r->hover = RB_NONE;
+    r->held  = RB_NONE;
 }
 
 RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, const RibbonState *state)
@@ -145,6 +148,19 @@ RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, const RibbonState *state)
             TextInputCancel(&r->fontInput);
     }
 
+    // Mantener pulsado − o +: se repite mientras el ratón siga encima del botón
+    if (r->held != RB_NONE) {
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+            r->held = RB_NONE;
+        } else if (over == r->held && GetTime() >= r->nextRepeat) {
+            bool enabled, active;
+            ItemStatus(r->held, state, &enabled, &active);
+            r->nextRepeat = GetTime() + REPEAT_EVERY;
+            if (enabled) action.item = r->held;
+            return action;
+        }
+    }
+
     if (over == RB_NONE || !IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) return action;
 
     bool enabled, active;
@@ -159,6 +175,10 @@ RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, const RibbonState *state)
             TextInputBegin(&r->fontInput, current);
         }
         return action;
+    }
+    if (over == RB_FONT_MINUS || over == RB_FONT_PLUS) {
+        r->held       = over;
+        r->nextRepeat = GetTime() + REPEAT_DELAY;
     }
     action.item = over;
     return action;
