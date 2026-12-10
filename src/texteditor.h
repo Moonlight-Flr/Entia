@@ -1,0 +1,39 @@
+#ifndef TEXTEDITOR_H
+#define TEXTEDITOR_H
+
+#include <stdbool.h>
+#include "raylib.h"
+#include "canvas.h"
+#include "document.h"
+
+// Edición del texto de un símbolo, directamente sobre el lienzo
+typedef struct {
+    bool active;                       // ¿se está escribiendo?
+    int  shapeId;                      // símbolo que se edita
+    int  caret;                        // posición del cursor de texto (en bytes, UTF-8)
+    bool selectAll;                    // todo seleccionado: lo que se escriba sustituye el texto
+    char original[SHAPE_TEXT_MAX];     // texto antes de editar (para poder cancelar con Esc)
+} TextEditor;
+
+void TextEditorInit(TextEditor *e);
+
+// Empieza a editar el símbolo. Devuelve false si ese símbolo no admite texto
+bool TextEditorBegin(TextEditor *e, Document *doc, int shapeId);
+
+// Termina conservando los cambios
+void TextEditorCommit(TextEditor *e);
+
+// Termina descartando los cambios (vuelve el texto original)
+void TextEditorCancel(TextEditor *e, Document *doc);
+
+// Procesa el teclado. Llamar en cada fotograma mientras e->active sea true
+void TextEditorUpdate(TextEditor *e, Document *doc);
+
+// ¿El punto (coordenadas del lienzo) está sobre el símbolo que se edita?
+bool TextEditorIsOverShape(const TextEditor *e, const Document *doc, Vector2 world);
+
+// Dibuja el cursor de texto (o el resaltado si está todo seleccionado)
+void TextEditorDraw(const TextEditor *e, const Document *doc, Rectangle canvas,
+                    const CanvasView *view);
+
+#endif

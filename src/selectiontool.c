@@ -131,6 +131,12 @@ static bool FitsInPage(const Shape *s, Vector2 page)
     return RectContains((Rectangle){ 0, 0, page.x, page.y }, ShapeVisualBounds(s));
 }
 
+// Un tamaño es válido si el símbolo queda dentro de la hoja y su texto cabe (con la letra mínima)
+static bool SizeIsValid(const Shape *s, Vector2 page)
+{
+    return FitsInPage(s, page) && ShapeTextFitsAtMin(s, s->bounds);
+}
+
 // Redimensiona según la posición del ratón. Esquinas: proporcional. Lados: solo esa medida.
 // Todo se calcula en el sistema propio del símbolo (sin rotar) y luego se vuelve a girar.
 static void ApplyResize(SelectionTool *t, Shape *s, Vector2 world, Vector2 page)
@@ -168,15 +174,15 @@ static void ApplyResize(SelectionTool *t, Shape *s, Vector2 world, Vector2 page)
     Rectangle target   = { c0.x + r.x - w / 2, c0.y + r.y - h / 2, w, h };
 
     s->bounds = target;
-    if (FitsInPage(s, page)) return;
+    if (SizeIsValid(s, page)) return;
 
-    // Se saldría de la hoja: se busca el tamaño más grande, entre el anterior y el deseado,
-    // que todavía quepa (búsqueda binaria). Así el símbolo se queda pegado al borde.
+    // Se saldría de la hoja o el texto no cabría: se busca el tamaño más cercano al deseado
+    // que todavía sea válido (búsqueda binaria). Así el símbolo se queda justo en el límite.
     float lo = 0.0f, hi = 1.0f;
     for (int i = 0; i < 12; i++) {
         float mid = (lo + hi) / 2;
         s->bounds = LerpRect(previous, target, mid);
-        if (FitsInPage(s, page)) lo = mid; else hi = mid;
+        if (SizeIsValid(s, page)) lo = mid; else hi = mid;
     }
     s->bounds = LerpRect(previous, target, lo);
 }

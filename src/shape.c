@@ -195,6 +195,46 @@ void ShapeDrawGeometry(ShapeType type, Rectangle b, float rotation,
 
 // ---------- Texto ----------
 
+#define TEXT_PADDING   4.0f    // margen interior entre el texto y el borde
+
+static float MaxF(float a, float b) { return (a > b) ? a : b; }
+
+bool ShapeHasEditableText(const Shape *s)
+{
+    return s->type != SHAPE_SPECIALIZATION;
+}
+
+// Zona interior donde cabe el texto, según la forma:
+//  - rectángulo: la caja menos un margen
+//  - rombo: el rectángulo más grande que cabe dentro (la mitad de ancho y de alto)
+//  - elipse: el rectángulo inscrito (≈ 70 % de ancho y de alto)
+static Rectangle TextArea(ShapeType type, Rectangle b)
+{
+    Vector2 c   = RectCenter(b);
+    float   gap = DoubleGap(b);
+    float   w, h;
+
+    switch (type) {
+        case SHAPE_ENTITY:          w = b.width - 2 * TEXT_PADDING;          h = b.height - 2 * TEXT_PADDING;          break;
+        case SHAPE_WEAK_ENTITY:     w = b.width - 2 * (gap + TEXT_PADDING);  h = b.height - 2 * (gap + TEXT_PADDING);  break;
+        case SHAPE_RELATION:        w = b.width * 0.5f;                       h = b.height * 0.5f;                       break;
+        case SHAPE_IDENT_RELATION:  w = b.width * 0.5f - gap;                 h = b.height * 0.5f - gap;                 break;
+        case SHAPE_MULTIVALUED:     w = (b.width - 2 * gap) * 0.70f;          h = (b.height - 2 * gap) * 0.70f;          break;
+        default:                    w = b.width * 0.70f;                      h = b.height * 0.70f;                      break;
+    }
+    w = MaxF(w, 1.0f);
+    h = MaxF(h, 1.0f);
+    return (Rectangle){ c.x - w / 2, c.y - h / 2, w, h };
+}
+
+// ¿Cabe el texto en la caja 'b' con ese tamaño de letra?
+static bool FitsAt(const Shape *s, Rectangle b, float fontSize, TextLayout *out)
+{
+    Rectangle area = TextArea(s->type, b);
+    TextLayoutBuild(out, s->text, fontSize, false, area.width);
+    return !out->overflow && TextLayoutHeight(out) <= area.height;
+}
+
 // Punto donde se centra el texto: el centro, salvo en el triángulo (su baricentro)
 static Vector2 TextAnchor(const Shape *s)
 {
@@ -206,6 +246,68 @@ static Vector2 TextAnchor(const Shape *s)
     return RectCenter(s->bounds);
 }
 
+void ShapeLayoutText(const Shape *s, TextLayout *out)
+{
+    if (!ShapeHasEditableText(s)) {
+        TextLayoutBuild(out, s->text, s->fontSize, true, 1e9f);     // "ES": una línea, en negrita
+    } else if (!FitsAt(s, s->bounds, s->fontSize, out)) {
+        // No cabe con su letra: se busca la letra más grande que quepa (búsqueda binaria)
+        float lo = SHAPE_MIN_FONT, hi = s->fontSize;
+        for (int i = 0; i < 10; i++) {
+            float mid = (lo + hi) / 2;
+            if (FitsAt(s, s->bounds, mid, out)) lo = mid; else hi = mid;
+        }
+        FitsAt(s, s->bounds, lo, out);
+    }
+
+    // Colocación: bloque centrado verticalmente, cada línea centrada horizontalmente
+    Vector2 anchor = TextAnchor(s);
+    float   top    = anchor.y - TextLayoutHeight(out) / 2;
+    for (int i = 0; i < out->count; i++) {
+        out->lines[i].x = anchor.x - out->lines[i].width / 2;
+        out->lines[i].y = top + i * out->lineHeight;
+    }
+}
+
+bool ShapeTextFitsAtMin(const Shape *s, Rectangle bounds)
+{
+    if (!ShapeHasEditableText(s)) return true;
+    TextLayout layout;
+    return FitsAt(s, bounds, SHAPE_MIN_FONT, &layout);
+}
+
+void ShapeGrowToFitText(Shape *s, Vector2 page)
+{
+    TextLayout layout;
+    if (!ShapeHasEditableText(s) || FitsAt(s, s->bounds, s->fontSize, &layout)) return;
+
+    Rectangle b0 = s->bounds;
+    Vector2   c  = RectCenter(b0);
+
+    // Escala máxima: la que hace que el símbolo ocupe toda la hoja
+    float maxScale = MinF(page.x / b0.width, page.y / b0.height);
+    if (maxScale < 1.0f) maxScale = 1.0f;
+
+    // Escala mínima con la que el texto cabe (búsqueda binaria)
+    float lo = 1.0f, hi = maxScale;
+    for (int i = 0; i < 14; i++) {
+        float mid = (lo + hi) / 2;
+        Rectangle b = { c.x - b0.width * mid / 2, c.y - b0.height * mid / 2,
+                        b0.width * mid, b0.height * mid };
+        if (FitsAt(s, b, s->fontSize, &layout)) hi = mid; else lo = mid;
+    }
+
+    float w = b0.width * hi, h = b0.height * hi;
+    float x = c.x - w / 2,   y = c.y - h / 2;
+
+    // Si al crecer se sale de la hoja, se desplaza hacia dentro
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x + w > page.x) x = page.x - w;
+    if (y + h > page.y) y = page.y - h;
+    s->bounds = (Rectangle){ x, y, w, h };
+}
+
 void ShapeDraw(const Shape *s)
 {
     ShapeDrawGeometry(s->type, s->bounds, s->rotation, SHAPE_LINE_WIDTH,
@@ -213,17 +315,22 @@ void ShapeDraw(const Shape *s)
 
     if (s->text[0] == '\0') return;
 
-    bool    bold = (s->type == SHAPE_SPECIALIZATION);
-    float   w    = MeasureDocText(s->text, s->fontSize, bold);
-    Vector2 a    = TextAnchor(s);
-    float   x    = a.x - w / 2;
-    float   y    = a.y - s->fontSize / 2;
-    DrawDocText(s->text, x, y, s->fontSize, bold, COL_SHAPE_TEXT);
+    TextLayout layout;
+    ShapeLayoutText(s, &layout);
 
-    // Subrayado: clave primaria (continuo) o discriminador (discontinuo)
-    float uy = y + s->fontSize + 1.0f;
-    if (s->underline == UNDERLINE_SOLID)
-        DrawLineEx((Vector2){ x, uy }, (Vector2){ x + w, uy }, 1.0f, COL_SHAPE_TEXT);
-    else if (s->underline == UNDERLINE_DASHED)
-        GfxDashedLine((Vector2){ x, uy }, (Vector2){ x + w, uy }, 1.0f, 4.0f, 3.0f, COL_SHAPE_TEXT);
+    char line[SHAPE_TEXT_MAX];
+    for (int i = 0; i < layout.count; i++) {
+        const TextLine *l = &layout.lines[i];
+        memcpy(line, s->text + l->start, (size_t)l->length);
+        line[l->length] = '\0';
+        DrawDocText(line, l->x, l->y, layout.fontSize, layout.bold, COL_SHAPE_TEXT);
+
+        // Subrayado: clave primaria (continuo) o discriminador (discontinuo)
+        float uy = l->y + layout.fontSize + 1.0f;
+        Vector2 a = { l->x, uy }, b = { l->x + l->width, uy };
+        if (s->underline == UNDERLINE_SOLID)
+            DrawLineEx(a, b, 1.0f, COL_SHAPE_TEXT);
+        else if (s->underline == UNDERLINE_DASHED)
+            GfxDashedLine(a, b, 1.0f, 4.0f, 3.0f, COL_SHAPE_TEXT);
+    }
 }

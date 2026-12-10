@@ -13,6 +13,7 @@
 #include "placement.h"
 #include "selection.h"
 #include "selectiontool.h"
+#include "texteditor.h"
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -49,6 +50,13 @@ int main(void)
     SelInit(&selection);
     SelectionToolInit(&selectTool);
 
+    TextEditor editor;
+    TextEditorInit(&editor);
+
+    // Para detectar el doble clic sobre un símbolo
+    double lastClickTime = -1.0;
+    int    lastClickId   = -1;
+
     // Campo para escribir el porcentaje de zoom (máx. 3 cifras, solo números)
     TextInput zoomInput = { 0 };
     zoomInput.maxLength  = 3;
@@ -67,13 +75,23 @@ int main(void)
         bool         ctrl     = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
         ZoomControls zc       = UiStatusZoomControls(L.statusBar);
 
+        Vector2      world    = GetScreenToWorld2D(mouse, CanvasViewCamera(&view, L.canvas));
+        bool         overCanvas = CheckCollisionPointRec(mouse, L.canvas);
+
         // ¿Se está escribiendo en algún campo? Entonces los atajos de una letra no actúan
-        bool typing = zoomInput.active;
+        bool typing = zoomInput.active || editor.active;
 
         // ===== 2) Entrada =====
         // Escritura del porcentaje de zoom
-        if (typing && TextInputUpdate(&zoomInput) == TEXTINPUT_CONFIRMED && zoomInput.length > 0)
+        if (zoomInput.active && TextInputUpdate(&zoomInput) == TEXTINPUT_CONFIRMED && zoomInput.length > 0)
             CanvasViewSetZoom(&view, L.canvas, (float)atoi(zoomInput.buffer) / 100.0f);
+
+        // Escritura del texto de un símbolo
+        if (editor.active) TextEditorUpdate(&editor, &doc);
+
+        // Enter o F2 con un símbolo seleccionado: empezar a escribir en él
+        if (!typing && selection.count == 1 && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_F2)))
+            TextEditorBegin(&editor, &doc, selection.ids[0]);
 
         // Atajos de herramienta (cambiar de herramienta cancela la colocación en curso)
         if (!typing && !ctrl && IsKeyPressed(KEY_H)) { tool = TOOL_HAND;   PlacementCancel(&placement); }
@@ -109,24 +127,48 @@ int main(void)
             }
         }
 
+        // Clics relacionados con la edición de texto:
+        //  - mientras se escribe, un clic fuera del símbolo termina la edición (conservando el texto)
+        //  - doble clic sobre un símbolo: empezar a escribir en él
+        bool clickConsumed = false;
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            if (editor.active) {
+                if (overCanvas && TextEditorIsOverShape(&editor, &doc, world)) clickConsumed = true;
+                else TextEditorCommit(&editor);
+            } else if (overCanvas && tool == TOOL_SELECT && !PlacementIsActive(&placement)) {
+                int index = DocHitTest(&doc, world);
+                int id    = (index >= 0) ? doc.shapes[index].id : -1;
+                if (id >= 0 && id == lastClickId && GetTime() - lastClickTime < 0.4) {
+                    SelSetSingle(&selection, id);
+                    clickConsumed = TextEditorBegin(&editor, &doc, id);
+                    lastClickId   = -1;
+                } else {
+                    lastClickId   = id;
+                    lastClickTime = GetTime();
+                }
+            }
+        }
+
         // Colocar símbolos desde el panel (al elegir uno se vuelve a la herramienta cursor).
         // El símbolo recién colocado queda seleccionado
         bool placed = PlacementUpdate(&placement, L.leftPanel, L.canvas, &view, &doc);
         if (placed) SelSetSingle(&selection, doc.shapes[doc.count - 1].id);
         if (PlacementIsActive(&placement)) tool = TOOL_SELECT;
 
-        // Seleccionar y mover (solo con el cursor y si no se está colocando nada)
-        if (!placed && !PlacementIsActive(&placement) && tool == TOOL_SELECT)
+        // Seleccionar y mover (solo con el cursor, sin colocar nada ni escribir)
+        if (!placed && !clickConsumed && !editor.active && !PlacementIsActive(&placement) &&
+            tool == TOOL_SELECT)
             SelectionToolUpdate(&selectTool, &selection, &doc, L.canvas, &view);
 
         // Lienzo: rueda, touchpad y arrastre
         CanvasViewUpdate(&view, L.canvas, pageSize, tool);
 
         // Cursor del ratón según lo que se esté haciendo
-        bool overCanvas = CheckCollisionPointRec(mouse, L.canvas);
-        int  cursor     = MOUSE_CURSOR_DEFAULT;
+        int cursor = MOUSE_CURSOR_DEFAULT;
         if (view.panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
         else if (PlacementIsActive(&placement) && overCanvas)  cursor = MOUSE_CURSOR_CROSSHAIR;
+        else if (editor.active && overCanvas && TextEditorIsOverShape(&editor, &doc, world))
+            cursor = MOUSE_CURSOR_IBEAM;
         else if (tool == TOOL_SELECT) {
             int c = SelectionToolCursor(&selectTool, &selection, &doc, L.canvas, &view);
             if (c >= 0) cursor = c;
@@ -134,12 +176,15 @@ int main(void)
         SetCursorIfChanged(cursor);
 
         // Texto de la barra de estado
-        char status[128];
-        if (PlacementIsActive(&placement))
+        char status[160];
+        if (editor.active)
+            snprintf(status, sizeof status,
+                     "Escribiendo  ·  Enter para terminar  ·  Mayús+Enter: nueva línea  ·  Esc para cancelar");
+        else if (PlacementIsActive(&placement))
             snprintf(status, sizeof status, "Colocando: %s  ·  clic en la hoja (Esc para cancelar)",
                      PlacementTypeName(&placement));
         else if (selection.count == 1)
-            snprintf(status, sizeof status, "1 símbolo seleccionado  ·  Supr para borrar");
+            snprintf(status, sizeof status, "1 símbolo seleccionado  ·  Doble clic o Enter para escribir  ·  Supr para borrar");
         else if (selection.count > 1)
             snprintf(status, sizeof status, "%d símbolos seleccionados  ·  Supr para borrar",
                      selection.count);
@@ -156,6 +201,7 @@ int main(void)
             UiDrawDocArea(L.docTabs, L.canvas, "Sin título", false);
             CanvasDraw(&view, L.canvas, &doc);
             SelectionToolDraw(&selectTool, &selection, &doc, L.canvas, &view);
+            TextEditorDraw(&editor, &doc, L.canvas, &view);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view), status, &zoomInput);
             PlacementDrawPreview(&placement, L.canvas, &view, &doc);   // encima de todo
         EndDrawing();

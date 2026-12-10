@@ -1,0 +1,221 @@
+#include <stddef.h>
+#include <string.h>
+#include "texteditor.h"
+#include "theme.h"
+
+// ---------- Utilidades internas ----------
+
+static Shape *EditedShape(const TextEditor *e, const Document *doc)
+{
+    int index = DocFindById(doc, e->shapeId);
+    return (index >= 0) ? &doc->shapes[index] : NULL;
+}
+
+// En UTF-8 una letra puede ocupar varios bytes: los de continuación son 10xxxxxx
+static bool IsContinuationByte(char c)
+{
+    return ((unsigned char)c & 0xC0) == 0x80;
+}
+
+static int PrevCharStart(const char *text, int pos)
+{
+    if (pos <= 0) return 0;
+    pos--;
+    while (pos > 0 && IsContinuationByte(text[pos])) pos--;
+    return pos;
+}
+
+static int NextCharStart(const char *text, int pos)
+{
+    int n = (int)strlen(text);
+    if (pos >= n) return n;
+    pos++;
+    while (pos < n && IsContinuationByte(text[pos])) pos++;
+    return pos;
+}
+
+// Borra los bytes [from, to)
+static void EraseRange(char *text, int from, int to)
+{
+    int n = (int)strlen(text);
+    memmove(text + from, text + to, (size_t)(n - to + 1));   // +1: incluye el '\0'
+}
+
+// Inserta 'bytes' en la posición del cursor (si cabe)
+static void InsertAtCaret(TextEditor *e, char *text, const char *bytes, int size)
+{
+    int n = (int)strlen(text);
+    if (n + size >= SHAPE_TEXT_MAX) return;
+    memmove(text + e->caret + size, text + e->caret, (size_t)(n - e->caret + 1));
+    memcpy(text + e->caret, bytes, (size_t)size);
+    e->caret += size;
+}
+
+// Si está todo seleccionado, lo siguiente que se haga reemplaza el texto entero
+static void ClearIfSelectedAll(TextEditor *e, char *text)
+{
+    if (!e->selectAll) return;
+    text[0]      = '\0';
+    e->caret     = 0;
+    e->selectAll = false;
+}
+
+static bool KeyPressedOrRepeat(int key)
+{
+    return IsKeyPressed(key) || IsKeyPressedRepeat(key);
+}
+
+// ---------- Funciones públicas ----------
+
+void TextEditorInit(TextEditor *e)
+{
+    e->active      = false;
+    e->shapeId     = -1;
+    e->caret       = 0;
+    e->selectAll   = false;
+    e->original[0] = '\0';
+}
+
+bool TextEditorBegin(TextEditor *e, Document *doc, int shapeId)
+{
+    int index = DocFindById(doc, shapeId);
+    if (index < 0 || !ShapeHasEditableText(&doc->shapes[index])) return false;
+
+    Shape *s = &doc->shapes[index];
+    memcpy(e->original, s->text, SHAPE_TEXT_MAX);
+    e->active    = true;
+    e->shapeId   = shapeId;
+    e->caret     = (int)strlen(s->text);
+    e->selectAll = true;   // al empezar, escribir sustituye el texto por defecto
+    return true;
+}
+
+void TextEditorCommit(TextEditor *e)
+{
+    e->active    = false;
+    e->selectAll = false;
+}
+
+void TextEditorCancel(TextEditor *e, Document *doc)
+{
+    Shape *s = EditedShape(e, doc);
+    if (s != NULL) memcpy(s->text, e->original, SHAPE_TEXT_MAX);
+    e->active    = false;
+    e->selectAll = false;
+}
+
+void TextEditorUpdate(TextEditor *e, Document *doc)
+{
+    Shape *s = EditedShape(e, doc);
+    if (s == NULL) { e->active = false; return; }
+
+    char *text  = s->text;
+    bool  ctrl  = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+    bool  shift = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT);
+    bool  changed = false;
+
+    // Terminar: Esc descarta, Enter conserva (Mayús+Enter añade una línea)
+    if (IsKeyPressed(KEY_ESCAPE)) { TextEditorCancel(e, doc); return; }
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
+        if (!shift) { TextEditorCommit(e); return; }
+        ClearIfSelectedAll(e, text);
+        InsertAtCaret(e, text, "\n", 1);
+        changed = true;
+    }
+
+    // Ctrl+A: seleccionar todo el texto
+    if (ctrl && IsKeyPressed(KEY_A)) e->selectAll = true;
+
+    // Borrar hacia atrás y hacia delante
+    if (KeyPressedOrRepeat(KEY_BACKSPACE)) {
+        if (e->selectAll) ClearIfSelectedAll(e, text);
+        else if (e->caret > 0) {
+            int prev = PrevCharStart(text, e->caret);
+            EraseRange(text, prev, e->caret);
+            e->caret = prev;
+        }
+        changed = true;
+    }
+    if (KeyPressedOrRepeat(KEY_DELETE)) {
+        if (e->selectAll) ClearIfSelectedAll(e, text);
+        else EraseRange(text, e->caret, NextCharStart(text, e->caret));
+        changed = true;
+    }
+
+    // Mover el cursor de texto
+    int n = (int)strlen(text);
+    if (KeyPressedOrRepeat(KEY_LEFT)) {
+        e->caret = e->selectAll ? 0 : PrevCharStart(text, e->caret);
+        e->selectAll = false;
+    }
+    if (KeyPressedOrRepeat(KEY_RIGHT)) {
+        e->caret = e->selectAll ? n : NextCharStart(text, e->caret);
+        e->selectAll = false;
+    }
+    if (IsKeyPressed(KEY_HOME)) {   // inicio de la línea actual
+        if (e->selectAll) { e->caret = 0; e->selectAll = false; }
+        while (e->caret > 0 && text[e->caret - 1] != '\n') e->caret--;
+    }
+    if (IsKeyPressed(KEY_END)) {    // final de la línea actual
+        if (e->selectAll) { e->caret = n; e->selectAll = false; }
+        while (e->caret < n && text[e->caret] != '\n') e->caret++;
+    }
+
+    // Letras escritas en este fotograma (con tildes, ñ, etc.)
+    for (int cp = GetCharPressed(); cp > 0; cp = GetCharPressed()) {
+        if (cp < 32 || cp == 127) continue;
+        int size = 0;
+        const char *bytes = CodepointToUTF8(cp, &size);
+        ClearIfSelectedAll(e, text);
+        InsertAtCaret(e, text, bytes, size);
+        changed = true;
+    }
+
+    // Si el texto ya no cabe, el símbolo crece
+    if (changed) ShapeGrowToFitText(s, PageGetSize(doc->page));
+}
+
+bool TextEditorIsOverShape(const TextEditor *e, const Document *doc, Vector2 world)
+{
+    const Shape *s = EditedShape(e, doc);
+    return s != NULL && ShapeHitTest(s, world);
+}
+
+void TextEditorDraw(const TextEditor *e, const Document *doc, Rectangle canvas,
+                    const CanvasView *view)
+{
+    if (!e->active) return;
+    const Shape *s = EditedShape(e, doc);
+    if (s == NULL) return;
+
+    TextLayout layout;
+    ShapeLayoutText(s, &layout);
+    float px = 1.0f / view->zoom;
+
+    BeginScissorMode((int)canvas.x, (int)canvas.y, (int)canvas.width, (int)canvas.height);
+    BeginMode2D(CanvasViewCamera(view, canvas));
+
+    if (e->selectAll && s->text[0] != '\0') {
+        // Todo seleccionado: fondo azul suave detrás de cada línea
+        for (int i = 0; i < layout.count; i++) {
+            const TextLine *l = &layout.lines[i];
+            DrawRectangleRec((Rectangle){ l->x - 1, l->y, l->width + 2, layout.lineHeight },
+                             Fade(COL_ACCENT, 0.25f));
+        }
+    } else if (((int)(GetTime() * 2.0)) % 2 == 0) {
+        // Cursor de texto parpadeante: se busca la línea donde está y su posición en ella
+        int line = 0;
+        for (int i = 0; i < layout.count; i++)
+            if (layout.lines[i].start <= e->caret) line = i;
+
+        const TextLine *l = &layout.lines[line];
+        int   upTo = (e->caret < l->start + l->length) ? e->caret : l->start + l->length;
+        float x    = l->x + TextMeasureRange(s->text, l->start, upTo - l->start,
+                                             layout.fontSize, layout.bold);
+        DrawLineEx((Vector2){ x, l->y }, (Vector2){ x, l->y + layout.fontSize * 1.1f },
+                   1.5f * px, COL_TEXT);
+    }
+
+    EndMode2D();
+    EndScissorMode();
+}

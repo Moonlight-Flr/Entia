@@ -3,8 +3,10 @@
 
 #include <stdbool.h>
 #include "raylib.h"
+#include "textlayout.h"
 
 #define SHAPE_TEXT_MAX 256   // bytes máximos del texto de un símbolo (UTF-8)
+#define SHAPE_MIN_FONT   6.0f   // tamaño de letra mínimo al encoger un símbolo
 
 // Tipos de símbolo de la notación E-R (Silberschatz)
 typedef enum {
@@ -51,6 +53,21 @@ Rectangle   ShapeVisualBounds(const Shape *s);
 
 // ¿El punto (coordenadas del lienzo) está dentro de la forma del símbolo?
 bool        ShapeHitTest(const Shape *s, Vector2 point);
+
+// ¿Se puede escribir en este símbolo? (el triángulo ES siempre dice "ES")
+bool        ShapeHasEditableText(const Shape *s);
+
+// Reparte el texto del símbolo en líneas y las coloca centradas. Si no cabe con su
+// tamaño de letra, se usa uno más pequeño (como mínimo SHAPE_MIN_FONT)
+void        ShapeLayoutText(const Shape *s, TextLayout *out);
+
+// ¿Cabría el texto del símbolo en la caja 'bounds' con la letra mínima?
+// (sirve para impedir encoger el símbolo más de la cuenta)
+bool        ShapeTextFitsAtMin(const Shape *s, Rectangle bounds);
+
+// Agranda el símbolo (manteniendo su proporción y su centro) hasta que su texto quepa
+// con su tamaño de letra, sin salirse de la hoja
+void        ShapeGrowToFitText(Shape *s, Vector2 pageSize);
 
 // Dibuja solo la forma (sin texto): sirve para el lienzo y para los iconos del panel
 void        ShapeDrawGeometry(ShapeType type, Rectangle bounds, float rotation,
