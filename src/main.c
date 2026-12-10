@@ -17,6 +17,7 @@
 #include "scroll.h"
 #include "history.h"
 #include "connecttool.h"
+#include "ribbon.h"
 
 #define CONN_DOUBLE_CLICK_HIT 6.0f   // distancia para hacer doble clic sobre una línea (píxeles)
 
@@ -34,7 +35,7 @@ int main(void)
 {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
     InitWindow(1280, 720, "Entia - Sin título");
-    SetWindowMinSize(800, 500);
+    SetWindowMinSize(880, 560);   // lo justo para que quepan todos los botones de Inicio
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);   // Esc no cierra la app
     FontsLoad();
@@ -65,6 +66,9 @@ int main(void)
     ConnectTool connectTool;
     ConnectToolInit(&connectTool);
 
+    Ribbon ribbon;
+    RibbonInit(&ribbon);
+
     // Para detectar el doble clic sobre un símbolo o una conexión
     double lastClickTime = -1.0;
     int    lastClickId   = -1;
@@ -91,7 +95,7 @@ int main(void)
         bool         overCanvas = CheckCollisionPointRec(mouse, L.canvas);
 
         // ¿Se está escribiendo en algún campo? Entonces los atajos de una letra no actúan
-        bool typing = zoomInput.active || editor.active;
+        bool typing = zoomInput.active || editor.active || ribbon.fontInput.active;
 
         // ===== 2) Entrada =====
         // Escritura del porcentaje de zoom
@@ -140,6 +144,52 @@ int main(void)
         // Supr: borrar los seleccionados  ·  Ctrl+A: seleccionar todo
         if (!typing && IsKeyPressed(KEY_DELETE)) SelDelete(&selection, &doc);
         if (!typing && ctrl && IsKeyPressed(KEY_A)) SelSelectAll(&selection, &doc);
+
+        // Pestañas del menú (Archivo / Inicio / Opciones)
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+            int tab = UiMenuTabAt(L.menuBar, mouse);
+            if (tab >= 0) activeTab = tab;
+        }
+
+        // Botones de la pestaña Inicio
+        RibbonState ribbonState = { 0 };
+        ribbonState.canUndo      = HistoryCanUndo(&history);
+        ribbonState.canRedo      = HistoryCanRedo(&history);
+        ribbonState.tool         = tool;
+        ribbonState.hasSelection = selection.count > 0;
+        ribbonState.docShapes    = doc.count;
+        SelGetInfo(&selection, &doc, &ribbonState.info);
+
+        if (activeTab == 1) {
+            RibbonAction act = RibbonUpdate(&ribbon, L.ribbon, &ribbonState);
+            switch (act.item) {
+                case RB_UNDO:
+                case RB_REDO:
+                    if (editor.active) TextEditorCommit(&editor, &doc);
+                    if ((act.item == RB_UNDO) ? HistoryUndo(&history, &doc) : HistoryRedo(&history, &doc))
+                        SelPrune(&selection, &doc);
+                    break;
+                case RB_SELECT:
+                case RB_HAND:
+                    tool = (act.item == RB_HAND) ? TOOL_HAND : TOOL_SELECT;
+                    PlacementCancel(&placement);
+                    ConnectToolCancel(&connectTool);
+                    break;
+                case RB_DELETE:     SelDelete(&selection, &doc); break;
+                case RB_FONT_MINUS: SelSetFontSize(&selection, &doc, 0.0f, -1.0f); break;
+                case RB_FONT_PLUS:  SelSetFontSize(&selection, &doc, 0.0f, +1.0f); break;
+                case RB_FONT_FIELD: SelSetFontSize(&selection, &doc, act.value, 0.0f); break;
+                case RB_FONT_ALL:   DocSetAllFontSize(&doc, ribbonState.info.fontSize); break;
+                case RB_UL_SOLID:   SelToggleUnderline(&selection, &doc, UNDERLINE_SOLID);  break;
+                case RB_UL_DASHED:  SelToggleUnderline(&selection, &doc, UNDERLINE_DASHED); break;
+                case RB_DOUBLE:     SelToggleDoubleLine(&selection, &doc); break;
+                case RB_ARROW:      SelToggleArrow(&selection, &doc); break;
+                case RB_ORTHO:      SelToggleOrthogonal(&selection, &doc); break;
+                default: break;
+            }
+        } else if (ribbon.fontInput.active) {
+            TextInputCancel(&ribbon.fontInput);
+        }
 
         // Ctrl+0: ajustar la hoja a la ventana
         if (ctrl && (IsKeyPressed(KEY_ZERO) || IsKeyPressed(KEY_KP_0)))
@@ -276,10 +326,19 @@ int main(void)
                      "Herramienta: %s  ·  Imán: %s (I; Alt al arrastrar lo anula)  ·  Ctrl+Z deshacer  ·  Ctrl+Y rehacer",
                      (tool == TOOL_HAND) ? "Mano (H)" : "Cursor (C)", selectTool.magnet ? "sí" : "no");
 
+        // La barra se dibuja con el estado ya actualizado (tras deshacer, borrar...)
+        ribbonState.canUndo      = HistoryCanUndo(&history);
+        ribbonState.canRedo      = HistoryCanRedo(&history);
+        ribbonState.tool         = tool;
+        ribbonState.hasSelection = selection.count > 0;
+        ribbonState.docShapes    = doc.count;
+        SelGetInfo(&selection, &doc, &ribbonState.info);
+
         // ===== 3) Dibujar =====
         BeginDrawing();
             ClearBackground(COL_WINDOW_BG);
             UiDrawTopBar(L.menuBar, L.ribbon, activeTab);
+            if (activeTab == 1) RibbonDraw(&ribbon, &ribbonState);
             UiDrawLeftPanel(L.leftPanel);
             PaletteDraw(L.leftPanel, ConnectToolIsArmed(&connectTool)
                                      ? ConnectToolHighlightIndex(&connectTool)
@@ -291,6 +350,8 @@ int main(void)
             ConnectToolDraw(&connectTool, L.canvas, &view, &doc);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view), status, &zoomInput);
             PlacementDrawPreview(&placement, L.canvas, &view, &doc);   // encima de todo
+            if (activeTab == 1) RibbonDrawTooltip(&ribbon);   // encima de todo
+
             ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado
         EndDrawing();
     }

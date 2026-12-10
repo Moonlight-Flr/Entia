@@ -14,7 +14,12 @@ typedef struct {
 } ZoomControls;
 
 void         UiDrawPanel(Rectangle r, Color fill, Color border, float radius);
+// Barra superior: pestañas Archivo / Inicio / Opciones y el fondo de la zona de botones.
+// (Los botones de Inicio los dibuja ribbon.c; las demás pestañas aún están vacías)
 void         UiDrawTopBar(Rectangle menu, Rectangle ribbon, int activeTab);
+
+// Pestaña del menú bajo el punto (0 Archivo, 1 Inicio, 2 Opciones) o -1
+int          UiMenuTabAt(Rectangle menu, Vector2 point);
 void         UiDrawLeftPanel(Rectangle r);
 void         UiDrawDocArea(Rectangle tabs, Rectangle canvas, const char *fileName, bool saved);
 ZoomControls UiStatusZoomControls(Rectangle statusBar);

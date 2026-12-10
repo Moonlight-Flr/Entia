@@ -41,4 +41,41 @@ bool SelToggleOrthogonal(const Selection *sel, Document *doc);
 // Borra del documento todos los seleccionados (símbolos y conexiones) y vacía la selección
 void SelDelete(Selection *sel, Document *doc);
 
+// ---------- Propiedades de lo seleccionado (para la barra de botones) ----------
+
+// Estado de una propiedad sí/no en varios elementos
+typedef enum { TRI_NONE = -2, TRI_MIXED = -1, TRI_OFF = 0, TRI_ON = 1 } TriState;
+
+typedef struct {
+    int      shapes;          // símbolos seleccionados
+    int      conns;           // conexiones seleccionadas
+    float    fontSize;        // tamaño de letra común (0 = distintos o ninguno)
+    int      attributes;      // atributos seleccionados (los únicos que se subrayan)
+    int      underline;       // subrayado común de esos atributos (-1 = distintos)
+    TriState doubleLine;      // de las conexiones seleccionadas
+    TriState arrow;
+    TriState orthogonal;
+} SelInfo;
+
+// Resume lo seleccionado. Si no hay nada seleccionado, el tamaño de letra es el común
+// a todos los símbolos del diagrama (la barra lo aplica entonces a todos)
+void SelGetInfo(const Selection *sel, const Document *doc, SelInfo *out);
+
+// ¿El símbolo es un atributo (los únicos que llevan subrayado)?
+bool ShapeTypeIsAttribute(ShapeType type);
+
+// Tamaño de letra de los símbolos seleccionados (o de todos, si no hay selección).
+// 'delta' != 0: suma ese valor a cada uno; si no, pone 'size'. Los símbolos crecen si hace falta
+void SelSetFontSize(const Selection *sel, Document *doc, float size, float delta);
+
+// Tamaño de letra de todos los símbolos del diagrama
+void DocSetAllFontSize(Document *doc, float size);
+
+// Subrayado de los atributos seleccionados: si todos lo tienen ya, se quita; si no, se pone
+void SelToggleUnderline(const Selection *sel, Document *doc, Underline kind);
+
+// Línea doble o flecha en las conexiones seleccionadas (igual que el modo ortogonal)
+void SelToggleDoubleLine(const Selection *sel, Document *doc);
+void SelToggleArrow(const Selection *sel, Document *doc);
+
 #endif

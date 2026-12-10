@@ -71,6 +71,26 @@ void UiDrawPanel(Rectangle r, Color fill, Color border, float radius)
     if (border.a > 0) DrawRectangleRoundedLinesEx(r, roundness, 8, 1.0f, border);
 }
 
+static const char *MENU_TABS[] = { "Archivo", "Inicio", "Opciones" };
+#define MENU_TAB_COUNT 3
+#define MENU_FONT      16
+
+// Zona de cada pestaña del menú (texto con un poco de margen alrededor)
+static Rectangle MenuTabRect(Rectangle menu, int index)
+{
+    float x = menu.x + 14;
+    for (int i = 0; i < index; i++) x += MeasureUiText(MENU_TABS[i], MENU_FONT) + 30;
+    float w = MeasureUiText(MENU_TABS[index], MENU_FONT);
+    return (Rectangle){ x - 8, menu.y, w + 16, menu.height };
+}
+
+int UiMenuTabAt(Rectangle menu, Vector2 point)
+{
+    for (int i = 0; i < MENU_TAB_COUNT; i++)
+        if (CheckCollisionPointRec(point, MenuTabRect(menu, i))) return i;
+    return -1;
+}
+
 void UiDrawTopBar(Rectangle menu, Rectangle ribbon, int activeTab)
 {
     // Menú y botones forman un solo bloque visual
@@ -79,24 +99,25 @@ void UiDrawTopBar(Rectangle menu, Rectangle ribbon, int activeTab)
     DrawLineEx((Vector2){ menu.x + 8, ribbon.y },
                (Vector2){ menu.x + menu.width - 8, ribbon.y }, 1.0f, COL_PANEL_BORDER);
 
-    const char *tabs[] = { "Archivo", "Inicio", "Opciones" };
-    int   fontSize = 16;
-    float x = menu.x + 14;
-    float textY = menu.y + (menu.height - fontSize) / 2;
+    float textY = menu.y + (menu.height - MENU_FONT) / 2;
+    Vector2 mouse = GetMousePosition();
 
-    for (int i = 0; i < 3; i++) {
-        float w = MeasureUiText(tabs[i], fontSize);
+    for (int i = 0; i < MENU_TAB_COUNT; i++) {
+        Rectangle r = MenuTabRect(menu, i);
+        float     x = r.x + 8, w = r.width - 16;
         if (i == activeTab) {
             DrawRectangleRec((Rectangle){ x - 6, ribbon.y - 3, w + 12, 3 }, COL_ACCENT);  // subrayado
-            DrawUiText(tabs[i], x, textY, fontSize, COL_ACCENT);
+            DrawUiText(MENU_TABS[i], x, textY, MENU_FONT, COL_ACCENT);
         } else {
-            DrawUiText(tabs[i], x, textY, fontSize, COL_TEXT);
+            if (CheckCollisionPointRec(mouse, r))
+                UiDrawPanel((Rectangle){ r.x, r.y + 3, r.width, r.height - 6 }, COL_HOVER, BLANK, 4.0f);
+            DrawUiText(MENU_TABS[i], x, textY, MENU_FONT, COL_TEXT);
         }
-        x += w + 30;
     }
 
-    DrawUiText("(aquí irán los botones de la pestaña activa)",
-               ribbon.x + 14, ribbon.y + ribbon.height / 2 - 8, 14, COL_TEXT_MUTED);
+    if (activeTab != 1)
+        DrawUiText("(esta pestaña aún está vacía: llegará en próximos pasos)",
+                   ribbon.x + 14, ribbon.y + ribbon.height / 2 - 8, 14, COL_TEXT_MUTED);
 }
 
 void UiDrawLeftPanel(Rectangle r)
