@@ -24,6 +24,7 @@
 #include "filestate.h"
 #include "appwindow.h"
 #include "export.h"
+#include "recovery.h"
 
 #define NOTICE_SECONDS        5.0    // tiempo que se ve el aviso tras guardar o exportar
 #define NOTICE_FADE           0.35   // segundos que tarda en aparecer y en desvanecerse
@@ -104,7 +105,7 @@ static void ExportDiagram(const Document *doc, const FileState *file, int pngWid
     }
     const char *name = path;
     for (const char *p = path; *p; p++) if (*p == '/' || *p == '\\') name = p + 1;
-    snprintf(notice, noticeSize, "Exportado: %s", name);
+    snprintf(notice, noticeSize, "Exportado: %.250s", name);   // nombres muy largos se cortan
 }
 
 // Título de la ventana: "Entia - Nombre" (con * si hay cambios sin guardar).
@@ -173,6 +174,20 @@ int main(void)
     // Archivo del diagrama (aún sin guardar)
     FileState file;
     FileStateReset(&file, &history);
+
+    // Recuperación automática: copia tras cada cambio sin guardar. Si la vez anterior Entia
+    // se cerró de golpe, se ofrece recuperar lo que no se guardó
+    Recovery recovery;
+    RecoveryInit(&recovery);
+    {
+        char origin[PLATFORM_PATH_MAX];
+        if (RecoveryOffer(&recovery, &doc, origin, sizeof origin)) {
+            HistoryFree(&history);
+            HistoryInit(&history, &doc);
+            snprintf(file.path, sizeof file.path, "%s", origin);
+            file.savedState = -1;   // lo recuperado cuenta como "sin guardar"
+        }
+    }
 
     // Aviso temporal en la barra de estado (por ejemplo, "Exportado: ...")
     char   notice[300] = "";
@@ -333,7 +348,7 @@ int main(void)
                     if (FileStateSave(&file, &doc, &history, fileAction == RB_SAVE_AS)) {
                         char name[256];
                         FileStateName(&file, name, sizeof name);
-                        snprintf(notice, sizeof notice, "Guardado: %s.entia", name);
+                        snprintf(notice, sizeof notice, "Guardado: %.250s.entia", name);
                         noticeUntil = GetTime() + NOTICE_SECONDS;
                     }
                     break;
@@ -463,6 +478,9 @@ int main(void)
         if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !editor.active)
             HistoryTrack(&history, &doc);
 
+        // Copia de recuperación tras cada cambio (o se borra si ya está todo guardado)
+        RecoveryUpdate(&recovery, &doc, &history, &file);
+
         // Cursor del ratón según lo que se esté haciendo
         int cursor = MOUSE_CURSOR_DEFAULT;
         if (view.panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
@@ -546,6 +564,7 @@ int main(void)
         EndDrawing();
     }
 
+    RecoveryShutdown(&recovery);   // cierre normal: la copia ya no hace falta
     ClipboardFree(&clipboard);
     HistoryFree(&history);
     SelFree(&selection);

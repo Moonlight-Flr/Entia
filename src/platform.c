@@ -1,6 +1,7 @@
 #if !defined(_WIN32)
-#define _POSIX_C_SOURCE 200809L   // popen y pclose (para zenity)
+#define _DEFAULT_SOURCE           // popen, pclose, readlink, flock...
 #endif
+#include <stdlib.h>
 #include <string.h>
 #include "platform.h"
 
@@ -120,10 +121,125 @@ FILE *PlatformFopen(const char *path, const char *mode)
     return _wfopen(widePath, wideMode);
 }
 
+bool PlatformAskYesNo(const char *message)
+{
+    wchar_t wide[1200];
+    ToWide(message, wide, 1200);
+    return MessageBoxW(GetActiveWindow(), wide, L"Entia", MB_YESNO | MB_ICONQUESTION) == IDYES;
+}
+
+static bool CanWriteIn(const wchar_t *dir)
+{
+    wchar_t test[WIDE_MAX];
+    swprintf(test, WIDE_MAX, L"%lsentia_prueba.tmp", dir);
+    HANDLE h = CreateFileW(test, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(h);
+    return true;
+}
+
+bool PlatformDataDirectory(char *out, int outSize)
+{
+    // 1) Junto al programa
+    wchar_t dir[WIDE_MAX];
+    DWORD n = GetModuleFileNameW(NULL, dir, WIDE_MAX);
+    if (n > 0 && n < WIDE_MAX) {
+        wchar_t *slash = wcsrchr(dir, L'\\');
+        if (slash != NULL) {
+            slash[1] = L'\0';
+            if (CanWriteIn(dir)) return ToUtf8(dir, out, outSize);
+        }
+    }
+    // 2) Carpeta de datos del usuario (%LOCALAPPDATA%\Entia\)
+    const wchar_t *local = _wgetenv(L"LOCALAPPDATA");
+    if (local == NULL) return false;
+    swprintf(dir, WIDE_MAX, L"%ls\\Entia\\", local);
+    CreateDirectoryW(dir, NULL);
+    return ToUtf8(dir, out, outSize);
+}
+
+bool PlatformMakeDirectory(const char *path)
+{
+    wchar_t wide[WIDE_MAX];
+    if (!ToWide(path, wide, WIDE_MAX)) return false;
+    return CreateDirectoryW(wide, NULL) || GetLastError() == ERROR_ALREADY_EXISTS;
+}
+
+bool PlatformDeleteFile(const char *path)
+{
+    wchar_t wide[WIDE_MAX];
+    return ToWide(path, wide, WIDE_MAX) && DeleteFileW(wide);
+}
+
+bool PlatformReplaceFile(const char *source, const char *destination)
+{
+    wchar_t from[WIDE_MAX], to[WIDE_MAX];
+    if (!ToWide(source, from, WIDE_MAX) || !ToWide(destination, to, WIDE_MAX)) return false;
+    return MoveFileExW(from, to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+}
+
+void PlatformListFiles(const char *directory, const char *suffix,
+                       void (*visit)(const char *name, void *user), void *user)
+{
+    char    pattern[PLATFORM_PATH_MAX];
+    wchar_t widePattern[WIDE_MAX];
+    snprintf(pattern, sizeof pattern, "%s*%s", directory, suffix);
+    if (!ToWide(pattern, widePattern, WIDE_MAX)) return;
+
+    WIN32_FIND_DATAW found;
+    HANDLE h = FindFirstFileW(widePattern, &found);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        char name[PLATFORM_PATH_MAX];
+        if (!(found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && ToUtf8(found.cFileName, name, sizeof name))
+            visit(name, user);
+    } while (FindNextFileW(h, &found));
+    FindClose(h);
+}
+
+unsigned PlatformProcessId(void) { return (unsigned)GetCurrentProcessId(); }
+
+struct PlatformLock { HANDLE handle; };
+
+PlatformLock *PlatformLockAcquire(const char *path)
+{
+    wchar_t wide[WIDE_MAX];
+    if (!ToWide(path, wide, WIDE_MAX)) return NULL;
+    // Sin compartir y con "borrar al cerrar": si Entia se cierra de golpe, Windows lo borra solo
+    HANDLE h = CreateFileW(wide, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS,
+                           FILE_ATTRIBUTE_NORMAL | FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    if (h == INVALID_HANDLE_VALUE) return NULL;
+    PlatformLock *lock = malloc(sizeof *lock);
+    if (lock == NULL) { CloseHandle(h); return NULL; }
+    lock->handle = h;
+    return lock;
+}
+
+void PlatformLockRelease(PlatformLock *lock)
+{
+    if (lock == NULL) return;
+    CloseHandle(lock->handle);   // al cerrarlo, el archivo se borra
+    free(lock);
+}
+
+bool PlatformLockIsHeld(const char *path)
+{
+    // El archivo solo existe mientras algún Entia lo tiene abierto
+    wchar_t wide[WIDE_MAX];
+    return ToWide(path, wide, WIDE_MAX) && GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES;
+}
+
 #else
 // =====================================================================================
 // Linux (y otros): ventanas de zenity
 // =====================================================================================
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 // Copia 'text' entre comillas simples para la terminal (las ' internas se escapan)
 static void ShellQuote(const char *text, char *out, size_t size)
@@ -200,5 +316,107 @@ void PlatformShowError(const char *message)
 FILE *PlatformFopen(const char *path, const char *mode)
 {
     return fopen(path, mode);   // en Linux las rutas ya son UTF-8
+}
+bool PlatformAskYesNo(const char *message)
+{
+    char quoted[2600], command[2800], unused[8];
+    ShellQuote(message, quoted, sizeof quoted);
+    snprintf(command, sizeof command,
+             "zenity --question --title=Entia --text=%s --ok-label=Sí --cancel-label=No 2>/dev/null", quoted);
+    return RunAndRead(command, unused, sizeof unused) == 0;
+}
+
+static bool CanWriteIn(const char *dir)
+{
+    char test[PLATFORM_PATH_MAX + 32];
+    snprintf(test, sizeof test, "%sentia_prueba.tmp", dir);
+    FILE *f = fopen(test, "wb");
+    if (f == NULL) return false;
+    fclose(f);
+    remove(test);
+    return true;
+}
+
+bool PlatformDataDirectory(char *out, int outSize)
+{
+    // 1) Junto al programa
+    char exe[PLATFORM_PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n > 0) {
+        exe[n] = '\0';
+        char *slash = strrchr(exe, '/');
+        if (slash != NULL) {
+            slash[1] = '\0';
+            if (CanWriteIn(exe)) { snprintf(out, (size_t)outSize, "%s", exe); return true; }
+        }
+    }
+    // 2) ~/.local/share/entia/
+    const char *home = getenv("HOME");
+    if (home == NULL) return false;
+    char dir[PLATFORM_PATH_MAX];
+    snprintf(dir, sizeof dir, "%s/.local/share", home);
+    mkdir(dir, 0755);
+    snprintf(out, (size_t)outSize, "%s/.local/share/entia/", home);
+    mkdir(out, 0755);
+    return true;
+}
+
+bool PlatformMakeDirectory(const char *path)
+{
+    return mkdir(path, 0755) == 0 || errno == EEXIST;
+}
+
+bool PlatformDeleteFile(const char *path) { return remove(path) == 0; }
+
+bool PlatformReplaceFile(const char *source, const char *destination)
+{
+    return rename(source, destination) == 0;   // en Linux, rename ya sustituye de una vez
+}
+
+void PlatformListFiles(const char *directory, const char *suffix,
+                       void (*visit)(const char *name, void *user), void *user)
+{
+    DIR *dir = opendir(directory);
+    if (dir == NULL) return;
+    size_t sl = strlen(suffix);
+    for (struct dirent *e = readdir(dir); e != NULL; e = readdir(dir)) {
+        size_t n = strlen(e->d_name);
+        if (n >= sl && strcmp(e->d_name + n - sl, suffix) == 0) visit(e->d_name, user);
+    }
+    closedir(dir);
+}
+
+unsigned PlatformProcessId(void) { return (unsigned)getpid(); }
+
+struct PlatformLock { int fd; char path[PLATFORM_PATH_MAX]; };
+
+PlatformLock *PlatformLockAcquire(const char *path)
+{
+    int fd = open(path, O_CREAT | O_RDWR, 0644);
+    if (fd < 0) return NULL;
+    if (flock(fd, LOCK_EX | LOCK_NB) != 0) { close(fd); return NULL; }
+    PlatformLock *lock = malloc(sizeof *lock);
+    if (lock == NULL) { close(fd); return NULL; }
+    lock->fd = fd;
+    snprintf(lock->path, sizeof lock->path, "%s", path);
+    return lock;
+}
+
+void PlatformLockRelease(PlatformLock *lock)
+{
+    if (lock == NULL) return;
+    remove(lock->path);
+    close(lock->fd);   // al cerrarlo, se suelta el bloqueo
+    free(lock);
+}
+
+bool PlatformLockIsHeld(const char *path)
+{
+    int fd = open(path, O_RDWR);
+    if (fd < 0) return false;   // no existe: nadie lo tiene
+    bool held = flock(fd, LOCK_EX | LOCK_NB) != 0;
+    if (!held) flock(fd, LOCK_UN);
+    close(fd);
+    return held;
 }
 #endif

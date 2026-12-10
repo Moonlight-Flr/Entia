@@ -99,3 +99,21 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - Solo se exporta la hoja con el diagrama: sin rejilla, selección ni marcas de edición.
 - Al guardar o exportar aparece un aviso abajo en el lienzo durante unos segundos.
 - En PDF, los pocos caracteres que Helvetica no tiene (por ejemplo, flechas ← →) salen como "?".
+
+## Recuperación automática
+- Mientras haya cambios sin guardar, Entia guarda una **copia de seguridad después de cada
+  cambio** en la carpeta `recuperacion`, junto al programa (o, si ahí no se puede escribir, en
+  la carpeta de datos del usuario). Nunca escribe encima del archivo del usuario.
+- Al guardar, o si se deshacen los cambios hasta lo guardado, la copia se borra. Al cerrar
+  Entia normalmente, también.
+- Si Entia se cierra de golpe (corte de luz, cuelgue...), al abrirlo de nuevo pregunta si se
+  recuperan los cambios. Lo recuperado aparece "sin guardar" (rojo con `*`), con el nombre
+  de su archivo original; hay que guardarlo para conservarlo.
+- Si hay varios Entia abiertos, cada uno tiene su copia y nunca se ofrece la de otro que
+  siga abierto.
+- Lo que se esté escribiendo en ese momento (texto aún sin confirmar con Enter) no entra en
+  la copia hasta que se termina de escribir.
+
+## Guardado seguro
+- Al guardar, Entia escribe primero un archivo temporal y después lo cambia por el
+  definitivo. Si el ordenador se apaga a mitad, el archivo anterior queda intacto.

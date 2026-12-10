@@ -59,12 +59,17 @@ static void WriteQuoted(FILE *f, const char *text)
     fputc('"', f);
 }
 
-bool DocFileSave(const Document *doc, const char *path)
+static bool WriteDocument(const Document *doc, const char *path, const char *origin)
 {
     FILE *f = PlatformFopen(path, "wb");   // "b": siempre saltos de línea LF
     if (f == NULL) return false;
 
     fprintf(f, "ENTIA %d\n", DOCFILE_VERSION);
+    if (origin != NULL) {   // solo en las copias de recuperación
+        fputs("origen ruta=", f);
+        WriteQuoted(f, origin);
+        fputc('\n', f);
+    }
     fprintf(f, "hoja %s\n", PAGE_NAMES[doc->page]);
     fprintf(f, "siguiente_id %d\n", doc->nextId);
 
@@ -98,8 +103,29 @@ bool DocFileSave(const Document *doc, const char *path)
     }
 
     bool ok = !ferror(f);
+    if (fflush(f) != 0) ok = false;
     if (fclose(f) != 0) ok = false;
     return ok;
+}
+
+// Se escribe en "<archivo>.tmp" y, si todo ha ido bien, se cambia por el definitivo
+static bool SaveSafely(const Document *doc, const char *path, const char *origin)
+{
+    char temp[PLATFORM_PATH_MAX + 8];
+    snprintf(temp, sizeof temp, "%s.tmp", path);
+    if (!WriteDocument(doc, temp, origin)) { PlatformDeleteFile(temp); return false; }
+    if (!PlatformReplaceFile(temp, path))  { PlatformDeleteFile(temp); return false; }
+    return true;
+}
+
+bool DocFileSave(const Document *doc, const char *path)
+{
+    return SaveSafely(doc, path, NULL);
+}
+
+bool DocFileSaveRecovery(const Document *doc, const char *path, const char *origin)
+{
+    return SaveSafely(doc, path, (origin != NULL) ? origin : "");
 }
 
 // ---------- Lectura ----------
@@ -319,4 +345,28 @@ bool DocFileLoad(Document *doc, const char *path, char *error, int errorSize)
     DocFree(doc);
     *doc = loaded;
     return true;
+}
+
+bool DocFileReadOrigin(const char *path, char *origin, int originSize)
+{
+    origin[0] = '\0';
+    FILE *f = PlatformFopen(path, "rb");
+    if (f == NULL) return false;
+
+    char text[LINE_MAX_BYTES];
+    bool found = false;
+    for (int i = 0; i < 4 && fgets(text, sizeof text, f) != NULL; i++) {   // va al principio
+        size_t n = strlen(text);
+        while (n > 0 && (text[n - 1] == '\n' || text[n - 1] == '\r')) text[--n] = '\0';
+        Line line;
+        ParseLine(text, &line);
+        if (strcmp(line.kind, "origen") == 0) {
+            const char *v = Get(&line, "ruta");
+            if (v != NULL) snprintf(origin, (size_t)originSize, "%s", v);
+            found = true;
+            break;
+        }
+    }
+    fclose(f);
+    return found;
 }

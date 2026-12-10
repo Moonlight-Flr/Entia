@@ -16,8 +16,17 @@
 
 #define DOCFILE_VERSION 1
 
-// Guarda el documento. Devuelve false si no se pudo escribir el archivo
+// Guarda el documento. Se escribe primero en un archivo temporal y después sustituye al
+// anterior de una vez: si algo falla a medias, el archivo de antes sigue intacto.
+// Devuelve false si no se pudo escribir
 bool DocFileSave(const Document *doc, const char *path);
+
+// Igual, para las copias de recuperación: añade una línea con la ruta del archivo original
+// ('origin', vacía si el diagrama aún no se había guardado)
+bool DocFileSaveRecovery(const Document *doc, const char *path, const char *origin);
+
+// Lee la ruta original guardada en una copia de recuperación (vacía si no la tiene)
+bool DocFileReadOrigin(const char *path, char *origin, int originSize);
 
 // Abre un archivo y, si es correcto, sustituye el documento por su contenido.
 // Si hay un error, el documento no cambia y 'error' explica el motivo

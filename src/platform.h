@@ -38,4 +38,38 @@ void      PlatformShowError(const char *message);
 // Como fopen, pero la ruta va en UTF-8 (en Windows, fopen no admite tildes en la ruta)
 FILE     *PlatformFopen(const char *path, const char *mode);
 
+// Pregunta de sí o no (devuelve true si se elige Sí)
+bool      PlatformAskYesNo(const char *message);
+
+// ---------- Archivos y carpetas (rutas en UTF-8) ----------
+
+// Carpeta para los datos de Entia (copias de recuperación, configuración...): junto al
+// programa si se puede escribir ahí (Entia es portable); si no, la carpeta de datos del
+// usuario. Termina en separador ('\' o '/')
+bool      PlatformDataDirectory(char *out, int outSize);
+
+bool      PlatformMakeDirectory(const char *path);   // true también si ya existía
+bool      PlatformDeleteFile(const char *path);
+
+// Sustituye 'destination' por 'source' de una vez (para guardar sin riesgo de dejar el
+// archivo a medias si el ordenador se apaga mientras se escribe)
+bool      PlatformReplaceFile(const char *source, const char *destination);
+
+// Archivos de una carpeta que terminan en 'suffix'. Llama a 'visit' con el nombre (sin carpeta)
+void      PlatformListFiles(const char *directory, const char *suffix,
+                            void (*visit)(const char *name, void *user), void *user);
+
+// Número de este proceso (para que dos Entia abiertos no usen los mismos archivos)
+unsigned  PlatformProcessId(void);
+
+// ---------- Marca de "en uso" ----------
+// Un archivo que se mantiene abierto mientras Entia funciona. Si Entia se cierra de golpe,
+// el sistema lo libera solo: así se sabe qué copias de recuperación son de una sesión que
+// terminó mal (y no de otro Entia abierto ahora mismo)
+typedef struct PlatformLock PlatformLock;
+
+PlatformLock *PlatformLockAcquire(const char *path);
+void          PlatformLockRelease(PlatformLock *lock);   // también borra el archivo
+bool          PlatformLockIsHeld(const char *path);      // ¿lo tiene abierto algún Entia?
+
 #endif

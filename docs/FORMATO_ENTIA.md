@@ -17,6 +17,7 @@ conexion id=4 desde=1 hasta=2 doble=1 flecha=0 ortogonal=0 letra_etiqueta=13 eti
 | `ENTIA` | versión del formato |
 | `hoja` | `A5`, `A4` o `A3` |
 | `siguiente_id` | identificador para el próximo elemento |
+| `origen` | solo en las copias de recuperación: `ruta="..."` del archivo original |
 | `simbolo` | `id`, `tipo`, `x`, `y`, `ancho`, `alto`, `giro`, `letra`, `subrayado`, `texto` |
 | `conexion` | `id`, `desde`, `hasta`, `doble`, `flecha`, `ortogonal`, `extremo_desde`, `extremo_hasta`, `dobleces`, `letra_etiqueta`, `posicion_etiqueta`, `etiqueta` |
 
