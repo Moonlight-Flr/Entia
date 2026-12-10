@@ -1,0 +1,55 @@
+#ifndef CONNECTION_H
+#define CONNECTION_H
+
+#include <stdbool.h>
+#include "raylib.h"
+
+#define CONN_MAX_POINTS   16                      // puntos de doblez como máximo
+#define CONN_PATH_MAX     (CONN_MAX_POINTS + 2)   // recorrido completo: extremos + dobleces
+#define CONN_LABEL_MAX    64                      // bytes de la etiqueta (UTF-8)
+#define CONN_DOUBLE_GAP   2.5f                    // separación de cada línea al centro (línea doble)
+
+// Tipos de conexión que ofrece el panel
+typedef enum {
+    CONN_KIND_LINE,      // línea simple
+    CONN_KIND_DOUBLE,    // línea doble: participación total
+    CONN_KIND_ARROW,     // flecha (apunta al segundo símbolo): cardinalidad "a uno"
+    CONN_KIND_COUNT
+} ConnKind;
+
+// Una conexión entre dos símbolos (se guardan por su identificador)
+typedef struct {
+    int     id;
+    int     fromId;                    // símbolo de origen
+    int     toId;                      // símbolo de destino (la flecha apunta aquí)
+    bool    doubleLine;
+    bool    arrow;
+    bool    orthogonal;                // recorrido solo horizontal/vertical (paso 12b)
+    int     pointCount;                // puntos de doblez (paso 12b)
+    Vector2 points[CONN_MAX_POINTS];
+    char    label[CONN_LABEL_MAX];     // etiqueta (paso 12c)
+} Connection;
+
+const char *ConnKindName(ConnKind kind);
+
+void  ConnectionInit(Connection *c, int id, int fromId, int toId, ConnKind kind);
+
+// Dibuja una polilínea simple (tramos unidos)
+void  ConnectionDrawLines(const Vector2 *points, int count, float lineWidth, Color color);
+
+// Punta de flecha abierta (en forma de "V") en 'tip', apuntando en la dirección prev -> tip
+void  ConnectionDrawArrowHead(Vector2 prev, Vector2 tip, float lineWidth, Color color);
+
+// Dibuja un recorrido con el estilo indicado, de forma aproximada (sin ajustar la línea doble
+// al contorno de los símbolos). Sirve para la vista previa y los iconos del panel
+
+void  ConnectionDrawPath(const Vector2 *points, int count, bool doubleLine, bool arrow,
+                         float lineWidth, Color color);
+
+// Icono del tipo de conexión para el panel
+void  ConnKindDrawIcon(ConnKind kind, Rectangle area, Color color);
+
+// Distancia de un punto al recorrido (al tramo más cercano)
+float PathDistance(const Vector2 *points, int count, Vector2 p);
+
+#endif

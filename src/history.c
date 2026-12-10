@@ -7,28 +7,42 @@
 static void SnapshotFree(DocSnapshot *snap)
 {
     free(snap->shapes);
-    snap->shapes = NULL;
-    snap->count  = 0;
+    free(snap->conns);
+    snap->shapes    = NULL;
+    snap->count     = 0;
+    snap->conns     = NULL;
+    snap->connCount = 0;
 }
 
 static bool SnapshotTake(DocSnapshot *snap, const Document *doc)
 {
-    Shape *copy = NULL;
+    Shape      *shapes = NULL;
+    Connection *conns  = NULL;
+
     if (doc->count > 0) {
-        copy = malloc((size_t)doc->count * sizeof *copy);
-        if (copy == NULL) return false;
-        memcpy(copy, doc->shapes, (size_t)doc->count * sizeof *copy);
+        shapes = malloc((size_t)doc->count * sizeof *shapes);
+        if (shapes == NULL) return false;
+        memcpy(shapes, doc->shapes, (size_t)doc->count * sizeof *shapes);
     }
-    snap->shapes = copy;
-    snap->count  = doc->count;
-    snap->nextId = doc->nextId;
-    snap->page   = doc->page;
+    if (doc->connCount > 0) {
+        conns = malloc((size_t)doc->connCount * sizeof *conns);
+        if (conns == NULL) { free(shapes); return false; }
+        memcpy(conns, doc->conns, (size_t)doc->connCount * sizeof *conns);
+    }
+
+    snap->shapes    = shapes;
+    snap->count     = doc->count;
+    snap->conns     = conns;
+    snap->connCount = doc->connCount;
+    snap->nextId    = doc->nextId;
+    snap->page      = doc->page;
     return true;
 }
 
 static bool SnapshotApply(const DocSnapshot *snap, Document *doc)
 {
     if (!DocSetShapes(doc, snap->shapes, snap->count)) return false;
+    if (!DocSetConnections(doc, snap->conns, snap->connCount)) return false;
     doc->nextId = snap->nextId;
     doc->page   = snap->page;
     return true;
@@ -44,12 +58,26 @@ static bool ShapesEqual(const Shape *a, const Shape *b)
            a->underline == b->underline && strcmp(a->text, b->text) == 0;
 }
 
+static bool ConnectionsEqual(const Connection *a, const Connection *b)
+{
+    if (a->id != b->id || a->fromId != b->fromId || a->toId != b->toId ||
+        a->doubleLine != b->doubleLine || a->arrow != b->arrow || a->orthogonal != b->orthogonal ||
+        a->pointCount != b->pointCount || strcmp(a->label, b->label) != 0)
+        return false;
+    for (int i = 0; i < a->pointCount; i++)
+        if (a->points[i].x != b->points[i].x || a->points[i].y != b->points[i].y) return false;
+    return true;
+}
+
 static bool SnapshotMatches(const DocSnapshot *snap, const Document *doc)
 {
-    if (snap->count != doc->count || snap->nextId != doc->nextId || snap->page != doc->page)
+    if (snap->count != doc->count || snap->connCount != doc->connCount ||
+        snap->nextId != doc->nextId || snap->page != doc->page)
         return false;
     for (int i = 0; i < snap->count; i++)
         if (!ShapesEqual(&snap->shapes[i], &doc->shapes[i])) return false;
+    for (int i = 0; i < snap->connCount; i++)
+        if (!ConnectionsEqual(&snap->conns[i], &doc->conns[i])) return false;
     return true;
 }
 

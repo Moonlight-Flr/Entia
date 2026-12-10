@@ -108,6 +108,54 @@ Rectangle ShapeVisualBounds(const Shape *s)
     return (Rectangle){ x0, y0, x1 - x0, y1 - y0 };
 }
 
+Vector2 ShapeBoundaryPoint(const Shape *s, Vector2 toward)
+{
+    Rectangle b  = s->bounds;
+    Vector2   c  = RectCenter(b);
+    float     hw = b.width / 2, hh = b.height / 2;
+    float     dx = toward.x - c.x, dy = toward.y - c.y;
+    if ((dx == 0.0f && dy == 0.0f) || hw <= 0.0f || hh <= 0.0f) return c;
+
+    // Se busca t tal que c + t·(dx, dy) quede justo sobre el contorno
+    float t;
+    switch (s->type) {
+        case SHAPE_RELATION:
+        case SHAPE_IDENT_RELATION:      // rombo: |x|/hw + |y|/hh = 1
+            t = 1.0f / (fabsf(dx) / hw + fabsf(dy) / hh);
+            break;
+
+        case SHAPE_ATTRIBUTE:
+        case SHAPE_MULTIVALUED:
+        case SHAPE_DERIVED:             // elipse: (x/hw)² + (y/hh)² = 1
+            t = 1.0f / sqrtf((dx / hw) * (dx / hw) + (dy / hh) * (dy / hh));
+            break;
+
+        case SHAPE_SPECIALIZATION: {    // triángulo (puede estar girado): corte con cada lado
+            Vector2 p[3];
+            TrianglePoints(b, s->rotation, p);
+            t = 1e9f;
+            for (int i = 0; i < 3; i++) {
+                Vector2 a = p[i], e = { p[(i + 1) % 3].x - a.x, p[(i + 1) % 3].y - a.y };
+                float den = dx * e.y - dy * e.x;
+                if (fabsf(den) < 1e-6f) continue;                       // paralelos
+                float ti = ((a.x - c.x) * e.y - (a.y - c.y) * e.x) / den;  // a lo largo del rayo
+                float u  = ((a.x - c.x) * dy  - (a.y - c.y) * dx)  / den;  // a lo largo del lado
+                if (ti > 0.0f && u >= 0.0f && u <= 1.0f && ti < t) t = ti;
+            }
+            if (t == 1e9f) return c;
+            break;
+        }
+
+        default: {                      // rectángulo
+            float tx = (dx != 0.0f) ? hw / fabsf(dx) : 1e9f;
+            float ty = (dy != 0.0f) ? hh / fabsf(dy) : 1e9f;
+            t = MinF(tx, ty);
+            break;
+        }
+    }
+    return (Vector2){ c.x + dx * t, c.y + dy * t };
+}
+
 bool ShapeHitTest(const Shape *s, Vector2 p)
 {
     Rectangle b  = s->bounds;

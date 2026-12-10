@@ -5,7 +5,7 @@
 #include "raylib.h"
 #include "document.h"
 
-// Símbolos seleccionados, guardados por su identificador
+// Símbolos y conexiones seleccionados, guardados por su identificador
 // (así la selección sigue siendo válida aunque cambie el orden de la lista)
 typedef struct {
     int *ids;
@@ -33,7 +33,7 @@ bool SelBounds(const Selection *sel, const Document *doc, Rectangle *out);
 // Desplaza todos los seleccionados
 void SelMove(const Selection *sel, Document *doc, Vector2 delta);
 
-// Borra del documento todos los seleccionados y vacía la selección
+// Borra del documento todos los seleccionados (símbolos y conexiones) y vacía la selección
 void SelDelete(Selection *sel, Document *doc);
 
 #endif

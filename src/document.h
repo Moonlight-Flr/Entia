@@ -3,14 +3,19 @@
 
 #include "page.h"
 #include "shape.h"
+#include "connection.h"
 
-// Un diagrama: la hoja y todos sus símbolos
+// Un diagrama: la hoja, sus símbolos y las conexiones entre ellos.
+// Símbolos y conexiones comparten la numeración de identificadores (nunca se repiten)
 typedef struct {
-    PageSize page;
-    Shape   *shapes;     // lista dinámica de símbolos (en orden de dibujo)
-    int      count;
-    int      capacity;
-    int      nextId;     // identificador para el próximo símbolo
+    PageSize    page;
+    Shape      *shapes;          // lista dinámica de símbolos (en orden de dibujo)
+    int         count;
+    int         capacity;
+    Connection *conns;           // lista dinámica de conexiones
+    int         connCount;
+    int         connCapacity;
+    int         nextId;          // identificador para el próximo símbolo o conexión
 } Document;
 
 void   DocInit(Document *doc, PageSize page);
@@ -19,7 +24,7 @@ void   DocFree(Document *doc);
 // Añade un símbolo centrado en 'center'. Devuelve NULL si no hay memoria
 Shape *DocAddShape(Document *doc, ShapeType type, Vector2 center);
 
-// Elimina el símbolo de la posición 'index'
+// Elimina el símbolo de la posición 'index' (y las conexiones que llegan a él)
 void   DocRemoveShapeAt(Document *doc, int index);
 
 // Sustituye todos los símbolos del documento por una copia de 'shapes'.
@@ -31,5 +36,29 @@ int    DocFindById(const Document *doc, int id);
 
 // Símbolo de más arriba bajo el punto (coordenadas del lienzo), o -1 si no hay ninguno
 int    DocHitTest(const Document *doc, Vector2 point);
+
+
+// ---------- Conexiones ----------
+
+// Añade una conexión entre dos símbolos. Devuelve NULL si no hay memoria
+Connection *DocAddConnection(Document *doc, int fromId, int toId, ConnKind kind);
+
+void   DocRemoveConnectionAt(Document *doc, int index);
+int    DocFindConnectionById(const Document *doc, int id);
+
+// Sustituye todas las conexiones por una copia de 'conns'
+bool   DocSetConnections(Document *doc, const Connection *conns, int count);
+
+// Recorrido de una conexión: del borde del origen al borde del destino (pasando por sus
+// puntos de doblez). Devuelve el número de puntos, o 0 si falta alguno de los símbolos
+int    DocConnectionPath(const Document *doc, const Connection *c, Vector2 out[CONN_PATH_MAX]);
+
+// Las dos líneas de una conexión doble, cada una cortada justo en el contorno de los
+// símbolos (así ninguna se queda corta ni se mete dentro). Devuelve el número de puntos
+int    DocConnectionSidePaths(const Document *doc, const Connection *c,
+                              Vector2 left[CONN_PATH_MAX], Vector2 right[CONN_PATH_MAX]);
+
+// Conexión de más arriba a menos de 'tolerance' del punto, o -1 si no hay ninguna
+int    DocHitTestConnection(const Document *doc, Vector2 point, float tolerance);
 
 #endif

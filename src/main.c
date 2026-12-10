@@ -16,6 +16,7 @@
 #include "texteditor.h"
 #include "scroll.h"
 #include "history.h"
+#include "connecttool.h"
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -59,6 +60,9 @@ int main(void)
     TextEditor editor;
     TextEditorInit(&editor);
 
+    ConnectTool connectTool;
+    ConnectToolInit(&connectTool);
+
     // Para detectar el doble clic sobre un símbolo
     double lastClickTime = -1.0;
     int    lastClickId   = -1;
@@ -99,14 +103,18 @@ int main(void)
         if (!typing && selection.count == 1 && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_F2)))
             TextEditorBegin(&editor, &doc, selection.ids[0]);
 
-        // Atajos de herramienta (cambiar de herramienta cancela la colocación en curso)
-        if (!typing && !ctrl && IsKeyPressed(KEY_H)) { tool = TOOL_HAND;   PlacementCancel(&placement); }
-        if (!typing && !ctrl && IsKeyPressed(KEY_C)) { tool = TOOL_SELECT; PlacementCancel(&placement); }
+        // Atajos de herramienta (cambiar de herramienta cancela la colocación o conexión en curso)
+        if (!typing && !ctrl && (IsKeyPressed(KEY_H) || IsKeyPressed(KEY_C))) {
+            tool = IsKeyPressed(KEY_H) ? TOOL_HAND : TOOL_SELECT;
+            PlacementCancel(&placement);
+            ConnectToolCancel(&connectTool);
+        }
 
-        // Esc: cancela la colocación en curso o, si no hay ninguna, quita la selección
+        // Esc: cancela, por orden, la colocación, la conexión en curso o la selección
         if (!typing && IsKeyPressed(KEY_ESCAPE)) {
-            if (PlacementIsActive(&placement)) PlacementCancel(&placement);
-            else                               SelClear(&selection);
+            if (PlacementIsActive(&placement))       PlacementCancel(&placement);
+            else if (ConnectToolIsArmed(&connectTool)) ConnectToolEscape(&connectTool);
+            else                                     SelClear(&selection);
         }
 
         // Ctrl+Z: deshacer  ·  Ctrl+Y o Ctrl+Mayús+Z: rehacer (manteniendo pulsado se repite)
@@ -157,7 +165,8 @@ int main(void)
                 } else {
                     TextEditorCommit(&editor, &doc);           // clic fuera: terminar
                 }
-            } else if (overCanvas && tool == TOOL_SELECT && !PlacementIsActive(&placement)) {
+            } else if (overCanvas && tool == TOOL_SELECT && !PlacementIsActive(&placement) &&
+                       !ConnectToolIsArmed(&connectTool)) {
                 int index = DocHitTest(&doc, world);
                 int id    = (index >= 0) ? doc.shapes[index].id : -1;
                 if (id >= 0 && id == lastClickId && GetTime() - lastClickTime < 0.4) {
@@ -171,15 +180,29 @@ int main(void)
             }
         }
 
+        // Panel: desplazamiento con la rueda si no cabe todo
+        PaletteUpdate(L.leftPanel);
+
         // Colocar símbolos desde el panel (al elegir uno se vuelve a la herramienta cursor).
         // El símbolo recién colocado queda seleccionado
+        bool wasPlacing = PlacementIsActive(&placement);
         bool placed = PlacementUpdate(&placement, L.leftPanel, L.canvas, &view, &doc);
         if (placed) SelSetSingle(&selection, doc.shapes[doc.count - 1].id);
-        if (PlacementIsActive(&placement)) tool = TOOL_SELECT;
 
-        // Seleccionar y mover (solo con el cursor, sin colocar nada ni escribir)
+        // Crear conexiones (el tipo elegido en el panel sigue activo hasta pulsar Esc o C).
+        // La conexión recién creada queda seleccionada
+        bool wasConnecting = ConnectToolIsArmed(&connectTool);
+        int  connected = ConnectToolUpdate(&connectTool, L.leftPanel, L.canvas, &view, &doc);
+        if (connected >= 0) SelSetSingle(&selection, connected);
+
+        // Elegir una figura cancela la conexión, y al revés
+        if (!wasConnecting && ConnectToolIsArmed(&connectTool)) PlacementCancel(&placement);
+        if (!wasPlacing && PlacementIsActive(&placement))       ConnectToolCancel(&connectTool);
+        if (PlacementIsActive(&placement) || ConnectToolIsArmed(&connectTool)) tool = TOOL_SELECT;
+
+        // Seleccionar y mover (solo con el cursor, sin colocar, conectar ni escribir)
         if (!placed && !clickConsumed && !editor.active && !PlacementIsActive(&placement) &&
-            tool == TOOL_SELECT)
+            !ConnectToolIsArmed(&connectTool) && tool == TOOL_SELECT)
             SelectionToolUpdate(&selectTool, &selection, &doc, L.canvas, &view);
 
         // Lienzo: rueda, touchpad y arrastre
@@ -194,6 +217,7 @@ int main(void)
         int cursor = MOUSE_CURSOR_DEFAULT;
         if (view.panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
         else if (PlacementIsActive(&placement) && overCanvas)  cursor = MOUSE_CURSOR_CROSSHAIR;
+        else if (ConnectToolIsArmed(&connectTool) && overCanvas) cursor = MOUSE_CURSOR_CROSSHAIR;
         else if (editor.active && overCanvas && TextEditorIsOverShape(&editor, &doc, world))
             cursor = MOUSE_CURSOR_IBEAM;
         else if (tool == TOOL_SELECT) {
@@ -207,13 +231,19 @@ int main(void)
         if (editor.active)
             snprintf(status, sizeof status,
                      "Escribiendo  ·  Enter para terminar  ·  Mayús+Enter: nueva línea  ·  Esc para cancelar");
+        else if (ConnectToolIsArmed(&connectTool))
+            snprintf(status, sizeof status, "Conexión: %s  ·  %s  ·  Esc para %s",
+                     ConnectToolKindName(&connectTool),
+                     ConnectToolHasSource(&connectTool) ? "clic en el segundo símbolo"
+                                                        : "clic en el primer símbolo",
+                     ConnectToolHasSource(&connectTool) ? "soltar el primero" : "terminar");
         else if (PlacementIsActive(&placement))
             snprintf(status, sizeof status, "Colocando: %s  ·  clic en la hoja (Esc para cancelar)",
                      PlacementTypeName(&placement));
         else if (selection.count == 1)
-            snprintf(status, sizeof status, "1 símbolo seleccionado  ·  Doble clic o Enter para escribir  ·  Supr para borrar");
+            snprintf(status, sizeof status, "1 elemento seleccionado  ·  Doble clic o Enter para escribir  ·  Supr para borrar");
         else if (selection.count > 1)
-            snprintf(status, sizeof status, "%d símbolos seleccionados  ·  Supr para borrar",
+            snprintf(status, sizeof status, "%d elementos seleccionados  ·  Supr para borrar",
                      selection.count);
         else
             snprintf(status, sizeof status, "Herramienta: %s  ·  Ctrl+Z deshacer  ·  Ctrl+Y rehacer",
@@ -224,11 +254,14 @@ int main(void)
             ClearBackground(COL_WINDOW_BG);
             UiDrawTopBar(L.menuBar, L.ribbon, activeTab);
             UiDrawLeftPanel(L.leftPanel);
-            PaletteDraw(L.leftPanel, PlacementHighlightIndex(&placement));
+            PaletteDraw(L.leftPanel, ConnectToolIsArmed(&connectTool)
+                                     ? ConnectToolHighlightIndex(&connectTool)
+                                     : PlacementHighlightIndex(&placement));
             UiDrawDocArea(L.docTabs, L.canvas, "Sin título", false);
             CanvasDraw(&view, L.canvas, &doc);
             SelectionToolDraw(&selectTool, &selection, &doc, L.canvas, &view);
             TextEditorDraw(&editor, &doc, L.canvas, &view);
+            ConnectToolDraw(&connectTool, L.canvas, &view, &doc);
             UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view), status, &zoomInput);
             PlacementDrawPreview(&placement, L.canvas, &view, &doc);   // encima de todo
             ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado

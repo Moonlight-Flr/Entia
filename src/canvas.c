@@ -139,6 +139,24 @@ int CanvasViewZoomPercent(const CanvasView *v)
     return (int)(v->zoom * 100.0f + 0.5f);
 }
 
+void CanvasDrawConnection(const Document *doc, const Connection *c, float lineWidth, Color color)
+{
+    Vector2 center[CONN_PATH_MAX];
+    int n = DocConnectionPath(doc, c, center);
+    if (n < 2) return;
+
+    if (c->doubleLine) {
+        Vector2 left[CONN_PATH_MAX], right[CONN_PATH_MAX];
+        int m = DocConnectionSidePaths(doc, c, left, right);
+        ConnectionDrawLines(left,  m, lineWidth, color);
+        ConnectionDrawLines(right, m, lineWidth, color);
+    } else {
+        ConnectionDrawLines(center, n, lineWidth, color);
+    }
+
+    if (c->arrow) ConnectionDrawArrowHead(center[n - 2], center[n - 1], lineWidth, color);
+}
+
 void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
 {
     Vector2 ps = PageGetSize(doc->page);
@@ -153,6 +171,10 @@ void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
         DrawRectangleRec((Rectangle){ 4 * px, 4 * px, ps.x, ps.y }, (Color){ 0, 0, 0, 30 });
         DrawRectangleRec(sheet, COL_PAGE);
         DrawRectangleLinesEx(sheet, px, COL_PANEL_BORDER);
+
+        // Conexiones (debajo de los símbolos)
+        for (int i = 0; i < doc->connCount; i++)
+            CanvasDrawConnection(doc, &doc->conns[i], 1.5f, COL_SHAPE_STROKE);
 
         // Símbolos, en orden (los últimos quedan encima)
         for (int i = 0; i < doc->count; i++)

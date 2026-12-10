@@ -14,10 +14,12 @@
 #define HISTORY_LIMIT 200   // pasos que se pueden deshacer como máximo
 
 typedef struct {
-    Shape   *shapes;
-    int      count;
-    int      nextId;
-    PageSize page;
+    Shape      *shapes;
+    int         count;
+    Connection *conns;
+    int         connCount;
+    int         nextId;
+    PageSize    page;
 } DocSnapshot;
 
 typedef struct {

@@ -2,68 +2,151 @@
 #include "theme.h"
 #include "fonts.h"
 #include "ui.h"
+#include "scroll.h"
 
-#define PALETTE_TOP        52.0f   // distancia desde arriba del panel a la primera sección
+#define CONTENT_TOP        46.0f   // donde empieza la lista (debajo del título "Símbolos")
 #define SECTION_TITLE_H    24.0f
-#define ROW_H              46.0f
+#define SECTION_GAP        10.0f
+#define ROW_H              42.0f
 #define ROW_MARGIN          6.0f
 #define ICON_W             56.0f
-#define ICON_H             30.0f
+#define ICON_H             26.0f
+#define SCROLL_STEP        40.0f
 
-// Orden en que aparecen los símbolos en el panel
-static const ShapeType ITEMS[] = {
-    SHAPE_ENTITY, SHAPE_WEAK_ENTITY,
-    SHAPE_RELATION, SHAPE_IDENT_RELATION,
-    SHAPE_ATTRIBUTE, SHAPE_MULTIVALUED, SHAPE_DERIVED,
-    SHAPE_SPECIALIZATION,
+typedef struct {
+    bool      isShape;
+    ShapeType shape;
+    ConnKind  conn;
+} PaletteItem;
+
+// Orden en que aparecen en el panel: primero las figuras, después las conexiones
+static const PaletteItem ITEMS[] = {
+    { true,  SHAPE_ENTITY,         0 },
+    { true,  SHAPE_WEAK_ENTITY,    0 },
+    { true,  SHAPE_RELATION,       0 },
+    { true,  SHAPE_IDENT_RELATION, 0 },
+    { true,  SHAPE_ATTRIBUTE,      0 },
+    { true,  SHAPE_MULTIVALUED,    0 },
+    { true,  SHAPE_DERIVED,        0 },
+    { true,  SHAPE_SPECIALIZATION, 0 },
+    { false, 0, CONN_KIND_LINE   },
+    { false, 0, CONN_KIND_DOUBLE },
+    { false, 0, CONN_KIND_ARROW  },
 };
-#define ITEM_COUNT ((int)(sizeof ITEMS / sizeof ITEMS[0]))
+#define ITEM_COUNT  ((int)(sizeof ITEMS / sizeof ITEMS[0]))
+#define SHAPE_COUNT 8   // las primeras filas son figuras
 
-int       PaletteItemCount(void)      { return ITEM_COUNT; }
-ShapeType PaletteItemType(int index)  { return ITEMS[index]; }
+static float scrollOffset = 0.0f;
+
+int       PaletteItemCount(void)          { return ITEM_COUNT; }
+bool      PaletteItemIsShape(int index)   { return ITEMS[index].isShape; }
+ShapeType PaletteItemType(int index)      { return ITEMS[index].shape; }
+ConnKind  PaletteItemConn(int index)      { return ITEMS[index].conn; }
+
+// ---------- Distribución ----------
+
+static Rectangle ContentArea(Rectangle panel)
+{
+    return (Rectangle){ panel.x, panel.y + CONTENT_TOP, panel.width, panel.height - CONTENT_TOP - 6 };
+}
+
+static float ConnSectionTop(void)   // posición del título "Conexiones" (sin desplazamiento)
+{
+    return SECTION_TITLE_H + SHAPE_COUNT * ROW_H + SECTION_GAP;
+}
+
+static float ContentHeight(void)
+{
+    return ConnSectionTop() + SECTION_TITLE_H + (ITEM_COUNT - SHAPE_COUNT) * ROW_H;
+}
+
+static float MaxScroll(Rectangle panel)
+{
+    float extra = ContentHeight() - ContentArea(panel).height;
+    return (extra > 0.0f) ? extra : 0.0f;
+}
 
 Rectangle PaletteItemRect(Rectangle panel, int index)
 {
-    float y = panel.y + PALETTE_TOP + SECTION_TITLE_H + index * ROW_H;
+    float top = panel.y + CONTENT_TOP - scrollOffset;
+    float y   = (index < SHAPE_COUNT)
+              ? top + SECTION_TITLE_H + index * ROW_H
+              : top + ConnSectionTop() + SECTION_TITLE_H + (index - SHAPE_COUNT) * ROW_H;
     return (Rectangle){ panel.x + ROW_MARGIN, y, panel.width - 2 * ROW_MARGIN, ROW_H - 2 };
 }
 
 int PaletteHitTest(Rectangle panel, Vector2 point)
 {
+    if (!CheckCollisionPointRec(point, ContentArea(panel))) return -1;   // filas ocultas no cuentan
     for (int i = 0; i < ITEM_COUNT; i++)
         if (CheckCollisionPointRec(point, PaletteItemRect(panel, i))) return i;
     return -1;
 }
 
-// Caja del icono: el tamaño por defecto del símbolo, encogido para caber en ICON_W x ICON_H
-static Rectangle IconBounds(ShapeType type, Rectangle row)
+void PaletteUpdate(Rectangle panel)
 {
-    Vector2 size  = ShapeDefaultSize(type);
-    float   sx    = ICON_W / size.x, sy = ICON_H / size.y;
-    float   scale = (sx < sy) ? sx : sy;
-    float   w = size.x * scale, h = size.y * scale;
-    float   cx = row.x + 8 + ICON_W / 2, cy = row.y + row.height / 2;
+    if (CheckCollisionPointRec(GetMousePosition(), panel))
+        scrollOffset -= ScrollGetMove().y * SCROLL_STEP;
+
+    float maxScroll = MaxScroll(panel);
+    if (scrollOffset > maxScroll) scrollOffset = maxScroll;
+    if (scrollOffset < 0.0f)      scrollOffset = 0.0f;
+}
+
+// ---------- Dibujo ----------
+
+// Caja del icono: el tamaño por defecto del símbolo, encogido para caber en ICON_W x ICON_H
+static Rectangle IconBox(Rectangle row, Vector2 size)
+{
+    float sx = ICON_W / size.x, sy = ICON_H / size.y;
+    float scale = (sx < sy) ? sx : sy;
+    float w = size.x * scale, h = size.y * scale;
+    float cx = row.x + 8 + ICON_W / 2, cy = row.y + row.height / 2;
     return (Rectangle){ cx - w / 2, cy - h / 2, w, h };
 }
 
 void PaletteDraw(Rectangle panel, int activeIndex)
 {
-    Vector2 mouse = GetMousePosition();
+    Vector2   mouse   = GetMousePosition();
+    Rectangle content = ContentArea(panel);
+    float     top     = panel.y + CONTENT_TOP - scrollOffset;
 
-    DrawUiText("Figuras", panel.x + 14, panel.y + PALETTE_TOP + 4, 13, COL_TEXT_MUTED);
+    BeginScissorMode((int)content.x, (int)content.y, (int)content.width, (int)content.height);
+
+    DrawUiText("Figuras",    panel.x + 14, top + 4,                    13, COL_TEXT_MUTED);
+    DrawUiText("Conexiones", panel.x + 14, top + ConnSectionTop() + 4, 13, COL_TEXT_MUTED);
 
     for (int i = 0; i < ITEM_COUNT; i++) {
         Rectangle row = PaletteItemRect(panel, i);
 
         if (i == activeIndex)
             UiDrawPanel(row, COL_HOVER, COL_ACCENT, 4.0f);
-        else if (CheckCollisionPointRec(mouse, row))
+        else if (CheckCollisionPointRec(mouse, row) && CheckCollisionPointRec(mouse, content))
             UiDrawPanel(row, COL_HOVER, BLANK, 4.0f);
 
-        ShapeDrawGeometry(ITEMS[i], IconBounds(ITEMS[i], row), 0.0f, 1.2f,
-                          COL_SHAPE_FILL, COL_SHAPE_STROKE);
+        const char *name;
+        if (ITEMS[i].isShape) {
+            ShapeType t = ITEMS[i].shape;
+            ShapeDrawGeometry(t, IconBox(row, ShapeDefaultSize(t)), 0.0f, 1.2f,
+                              COL_SHAPE_FILL, COL_SHAPE_STROKE);
+            name = ShapeTypeName(t);
+        } else {
+            Rectangle icon = { row.x + 8, row.y + row.height / 2 - ICON_H / 2, ICON_W, ICON_H };
+            ConnKindDrawIcon(ITEMS[i].conn, icon, COL_SHAPE_STROKE);
+            name = ConnKindName(ITEMS[i].conn);
+        }
 
-        DrawUiText(ShapeTypeName(ITEMS[i]), row.x + 8 + ICON_W + 12,
-                   row.y + (row.height - 14) / 2, 14, COL_TEXT);
+        DrawUiText(name, row.x + 8 + ICON_W + 12, row.y + (row.height - 14) / 2, 14, COL_TEXT);
+    }
+
+    EndScissorMode();
+
+    // Barra de desplazamiento (solo si no cabe todo)
+    float maxScroll = MaxScroll(panel);
+    if (maxScroll > 0.0f) {
+        float ratio  = content.height / ContentHeight();
+        float barH   = content.height * ratio;
+        float barY   = content.y + (content.height - barH) * (scrollOffset / maxScroll);
+        UiDrawPanel((Rectangle){ panel.x + panel.width - 6, barY, 3, barH }, COL_PANEL_BORDER, BLANK, 1.5f);
     }
 }

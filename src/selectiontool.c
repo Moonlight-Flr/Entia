@@ -10,6 +10,7 @@
 #define ROTATE_DISTANCE  24.0f    // distancia del punto de rotación al símbolo (píxeles)
 #define ROTATE_SNAP      15.0f    // con Shift, la rotación salta de 15 en 15 grados
 #define MIN_SIZE         20.0f    // tamaño mínimo de un símbolo (unidades del lienzo)
+#define CONN_HIT          6.0f    // distancia para "atrapar" una conexión (píxeles de pantalla)
 #define DEG2RAD_F         0.0174532925f
 #define RAD2DEG_F        57.2957795f
 
@@ -264,8 +265,16 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
             t->handle      = handle;
             t->startBounds = single->bounds;
         } else {
-            int index = DocHitTest(doc, world);
-            if (index >= 0) {
+            int index     = DocHitTest(doc, world);
+            int connIndex = (index < 0) ? DocHitTestConnection(doc, world, CONN_HIT * px) : -1;
+            if (connIndex >= 0) {
+                // Conexión: se selecciona (se mueve sola junto con sus símbolos)
+                int id = doc->conns[connIndex].id;
+                if (additive) SelToggle(sel, id);
+                else          SelSetSingle(sel, id);
+                t->pressedId = id;
+                t->mode      = SELECT_IDLE;
+            } else if (index >= 0) {
                 int id = doc->shapes[index].id;
                 t->pressedId          = id;
                 t->pressedWasSelected = SelContains(sel, id);
@@ -371,7 +380,7 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
                 DrawRectangleLinesEx(r, px, COL_ACCENT);
             }
         } else {
-            // Varios: un marco alrededor de cada uno
+            // Varios: un marco alrededor de cada símbolo
             for (int i = 0; i < sel->count; i++) {
                 int index = DocFindById(doc, sel->ids[i]);
                 if (index < 0) continue;
@@ -379,6 +388,15 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
                 DrawRectangleLinesEx((Rectangle){ b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad },
                                      1.5f * px, COL_ACCENT);
             }
+        }
+
+        // Conexiones seleccionadas: se resaltan en azul
+        for (int i = 0; i < sel->count; i++) {
+            int index = DocFindConnectionById(doc, sel->ids[i]);
+            if (index < 0) continue;
+            const Connection *c = &doc->conns[index];
+            CanvasDrawConnection(doc, c, 4.0f * px, Fade(COL_ACCENT, 0.45f));
+            CanvasDrawConnection(doc, c, 1.5f, COL_ACCENT);
         }
 
         // Recuadro de selección

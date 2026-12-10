@@ -67,13 +67,17 @@ void SelSetSingle(Selection *sel, int id)
 void SelSelectAll(Selection *sel, const Document *doc)
 {
     SelClear(sel);
-    for (int i = 0; i < doc->count; i++) SelAdd(sel, doc->shapes[i].id);
+    for (int i = 0; i < doc->count; i++)     SelAdd(sel, doc->shapes[i].id);
+    for (int i = 0; i < doc->connCount; i++) SelAdd(sel, doc->conns[i].id);
 }
 
 void SelPrune(Selection *sel, const Document *doc)
 {
-    for (int i = sel->count - 1; i >= 0; i--)
-        if (DocFindById(doc, sel->ids[i]) < 0) sel->ids[i] = sel->ids[--sel->count];
+    for (int i = sel->count - 1; i >= 0; i--) {
+        int id = sel->ids[i];
+        if (DocFindById(doc, id) < 0 && DocFindConnectionById(doc, id) < 0)
+            sel->ids[i] = sel->ids[--sel->count];
+    }
 }
 
 bool SelBounds(const Selection *sel, const Document *doc, Rectangle *out)
@@ -113,7 +117,10 @@ void SelMove(const Selection *sel, Document *doc, Vector2 delta)
 
 void SelDelete(Selection *sel, Document *doc)
 {
-    for (int i = 0; i < sel->count; i++)
-        DocRemoveShapeAt(doc, DocFindById(doc, sel->ids[i]));
+    for (int i = 0; i < sel->count; i++) {
+        int id = sel->ids[i];
+        DocRemoveShapeAt(doc, DocFindById(doc, id));                  // si es un símbolo
+        DocRemoveConnectionAt(doc, DocFindConnectionById(doc, id));   // si es una conexión
+    }
     SelClear(sel);
 }

@@ -51,6 +51,10 @@ void        ShapeInit(Shape *s, int id, ShapeType type, Vector2 center);
 // Caja que ocupa realmente el símbolo en la hoja (tiene en cuenta la rotación)
 Rectangle   ShapeVisualBounds(const Shape *s);
 
+// Punto del contorno del símbolo en la dirección de 'toward' (desde su centro).
+// Es donde empieza o termina una conexión, para que la línea no se meta dentro del símbolo
+Vector2     ShapeBoundaryPoint(const Shape *s, Vector2 toward);
+
 // ¿El punto (coordenadas del lienzo) está dentro de la forma del símbolo?
 bool        ShapeHitTest(const Shape *s, Vector2 point);
 

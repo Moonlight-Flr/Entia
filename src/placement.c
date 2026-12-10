@@ -88,11 +88,11 @@ bool PlacementUpdate(Placement *p, Rectangle panel, Rectangle canvas,
     //    en la hoja, coloca el símbolo elegido
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         int hit = PaletteHitTest(panel, mouse);
-        if (hit >= 0) {
+        if (hit >= 0 && PaletteItemIsShape(hit)) {
             p->pressedIndex = hit;
             p->pressPos     = mouse;
             p->dragging     = false;
-        } else if (p->armedIndex >= 0 && overCanvas) {
+        } else if (hit < 0 && p->armedIndex >= 0 && overCanvas) {
             placed = PlaceAtMouse(PaletteItemType(p->armedIndex), canvas, view, doc);
             p->armedIndex = -1;   // tras colocar, se vuelve al cursor normal
         }

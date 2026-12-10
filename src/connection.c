@@ -1,0 +1,97 @@
+#include <math.h>
+#include <string.h>
+#include "connection.h"
+
+#define ARROW_LENGTH 11.0f    // largo de la punta de flecha
+#define ARROW_HALF    5.5f    // medio ancho de la punta de flecha
+
+static const char *KIND_NAMES[CONN_KIND_COUNT] = { "Línea", "Línea doble", "Flecha" };
+
+const char *ConnKindName(ConnKind kind) { return KIND_NAMES[kind]; }
+
+void ConnectionInit(Connection *c, int id, int fromId, int toId, ConnKind kind)
+{
+    memset(c, 0, sizeof *c);
+    c->id         = id;
+    c->fromId     = fromId;
+    c->toId       = toId;
+    c->doubleLine = (kind == CONN_KIND_DOUBLE);
+    c->arrow      = (kind == CONN_KIND_ARROW);
+}
+
+// ---------- Geometría ----------
+
+static float Length(Vector2 v) { return sqrtf(v.x * v.x + v.y * v.y); }
+
+static float SegmentDistance(Vector2 a, Vector2 b, Vector2 p)
+{
+    Vector2 ab = { b.x - a.x, b.y - a.y };
+    float   len2 = ab.x * ab.x + ab.y * ab.y;
+    float   t = (len2 > 0.0f) ? ((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len2 : 0.0f;
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    Vector2 closest = { a.x + ab.x * t, a.y + ab.y * t };
+    return Length((Vector2){ p.x - closest.x, p.y - closest.y });
+}
+
+float PathDistance(const Vector2 *points, int count, Vector2 p)
+{
+    float best = 1e9f;
+    for (int i = 0; i + 1 < count; i++) {
+        float d = SegmentDistance(points[i], points[i + 1], p);
+        if (d < best) best = d;
+    }
+    return best;
+}
+
+// ---------- Dibujo ----------
+
+void ConnectionDrawLines(const Vector2 *points, int count, float lineWidth, Color color)
+{
+    for (int i = 0; i + 1 < count; i++) DrawLineEx(points[i], points[i + 1], lineWidth, color);
+}
+
+void ConnectionDrawArrowHead(Vector2 prev, Vector2 tip, float lineWidth, Color color)
+{
+    Vector2 dir = { tip.x - prev.x, tip.y - prev.y };
+    float   len = Length(dir);
+    if (len <= 0.0f) return;
+
+    Vector2 u    = { dir.x / len, dir.y / len };        // dirección de la línea
+    Vector2 n    = { -u.y, u.x };                       // perpendicular
+    Vector2 base = { tip.x - u.x * ARROW_LENGTH, tip.y - u.y * ARROW_LENGTH };
+
+    // Dos trazos desde la punta hacia atrás, uno a cada lado (flecha abierta)
+    DrawLineEx(tip, (Vector2){ base.x + n.x * ARROW_HALF, base.y + n.y * ARROW_HALF }, lineWidth, color);
+    DrawLineEx(tip, (Vector2){ base.x - n.x * ARROW_HALF, base.y - n.y * ARROW_HALF }, lineWidth, color);
+}
+
+void ConnectionDrawPath(const Vector2 *points, int count, bool doubleLine, bool arrow,
+                        float lineWidth, Color color)
+{
+    if (count < 2) return;
+
+    for (int i = 0; i + 1 < count; i++) {
+        Vector2 a = points[i], b = points[i + 1];
+        if (!doubleLine) {
+            DrawLineEx(a, b, lineWidth, color);
+            continue;
+        }
+        float len = Length((Vector2){ b.x - a.x, b.y - a.y });
+        if (len <= 0.0f) continue;
+        Vector2 n = { -(b.y - a.y) / len * CONN_DOUBLE_GAP, (b.x - a.x) / len * CONN_DOUBLE_GAP };
+        DrawLineEx((Vector2){ a.x + n.x, a.y + n.y }, (Vector2){ b.x + n.x, b.y + n.y }, lineWidth, color);
+        DrawLineEx((Vector2){ a.x - n.x, a.y - n.y }, (Vector2){ b.x - n.x, b.y - n.y }, lineWidth, color);
+    }
+
+    if (arrow) ConnectionDrawArrowHead(points[count - 2], points[count - 1], lineWidth, color);
+}
+
+void ConnKindDrawIcon(ConnKind kind, Rectangle r, Color color)
+{
+    Vector2 path[2] = {
+        { r.x + 4,           r.y + r.height / 2 },
+        { r.x + r.width - 4, r.y + r.height / 2 },
+    };
+    ConnectionDrawPath(path, 2, kind == CONN_KIND_DOUBLE, kind == CONN_KIND_ARROW, 1.2f, color);
+}
