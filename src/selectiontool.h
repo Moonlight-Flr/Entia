@@ -19,7 +19,9 @@ typedef enum {
     SELECT_BENDING,    // arrastrando un punto de doblez de una conexión
     SELECT_ENDPOINT,   // arrastrando un extremo de una conexión por el contorno del símbolo
     SELECT_LABEL_PENDING, // pulsado sobre una etiqueta: si se arrastra, se mueve
-    SELECT_LABEL       // arrastrando la etiqueta de una conexión
+    SELECT_LABEL,      // arrastrando la etiqueta de una conexión
+    SELECT_SEGMENT_PENDING, // pulsado sobre la línea seleccionada: si se arrastra, se mueve el tramo
+    SELECT_SEGMENT     // moviendo un tramo de la conexión en paralelo
 } SelectMode;
 
 typedef struct {
@@ -40,6 +42,13 @@ typedef struct {
     int        lastEndIndex;         // último extremo pulsado (para el doble clic que lo suelta)
     double     lastEndTime;
     Vector2    labelGrab;            // del ratón al centro de la etiqueta al pulsarla
+    bool       magnet;               // imán activado (guías, ángulos rectos). Alt lo anula al arrastrar
+    bool       guideOn[2];           // guías visibles al mover: [0] vertical, [1] horizontal
+    Vector2    guide[2][2];          // extremos de cada guía
+    int        segIndex;             // tramo que se mueve en paralelo
+    int        segCount;             // puntos del recorrido al empezar a moverlo
+    Vector2    segPath[CONN_PATH_MAX];
+    Connection segBase;              // la conexión al empezar (materializada)
 } SelectionTool;
 
 void SelectionToolInit(SelectionTool *t);

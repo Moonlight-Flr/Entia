@@ -479,6 +479,16 @@ bool DocConnectionSetAnchor(const Document *doc, Connection *c, int end, Vector2
     return true;
 }
 
+bool DocConnectionEndControl(const Document *doc, const Connection *c, int end,
+                             Vector2 *point, Vector2 *neighbor)
+{
+    int index = DocFindById(doc, (end == CONN_END_FROM) ? c->fromId : c->toId);
+    if (index < 0 || !NeighborOfEnd(doc, c, end, neighbor)) return false;
+    *point = (end == CONN_END_FROM) ? EndControl(&doc->shapes[index], c->fromAnchored, c->fromAnchor)
+                                    : EndControl(&doc->shapes[index], c->toAnchored, c->toAnchor);
+    return true;
+}
+
 void DocConnectionClearAnchor(Connection *c, int end)
 {
     if (end == CONN_END_FROM) { c->fromAnchored = false; c->fromAnchor = (Vector2){ 0, 0 }; }
@@ -651,4 +661,94 @@ void DocConnectionMoveLabel(const Document *doc, Connection *c, Vector2 center)
     c->labelPlaced = true;
     c->labelT      = t;
     c->labelOffset = offset;
+}
+
+// ---------- Mover un tramo en paralelo ----------
+
+bool DocConnectionMaterialize(const Document *doc, const Connection *c, Connection *out,
+                              Vector2 path[CONN_PATH_MAX], int *count)
+{
+    int n = DocConnectionPath(doc, c, path);
+    if (n < 2 || n - 2 > CONN_MAX_POINTS) return false;
+
+    const Shape *from = &doc->shapes[DocFindById(doc, c->fromId)];
+    const Shape *to   = &doc->shapes[DocFindById(doc, c->toId)];
+
+    *out = *c;
+    out->fromAnchored = true;
+    out->fromAnchor   = ShapeWorldToLocal(from, path[0]);
+    out->toAnchored   = true;
+    out->toAnchor     = ShapeWorldToLocal(to, path[n - 1]);
+    out->pointCount   = n - 2;
+    for (int i = 1; i < n - 1; i++) out->points[i - 1] = path[i];
+    *count = n;
+    return true;
+}
+
+// Punto del contorno del símbolo sobre la recta que pasa por 'p' con dirección 'dir',
+// en el lado que mira hacia 'toward'. Devuelve false si la recta no corta el símbolo
+static bool LineBoundaryPoint(const Shape *s, Vector2 p, Vector2 dir, Vector2 toward, Vector2 *out)
+{
+    Vector2 c     = ShapeCenterOf(s);
+    float   reach = s->bounds.width + s->bounds.height;
+
+    // Punto de la recta más cercano al centro y, desde ahí, el primer punto que cae dentro
+    float   t0 = (c.x - p.x) * dir.x + (c.y - p.y) * dir.y;
+    Vector2 inside = { 0, 0 };
+    bool    found  = false;
+    for (int i = 0; i <= 64 && !found; i++) {
+        float step = reach * (float)i / 64.0f;
+        for (int sign = -1; sign <= 1 && !found; sign += 2) {
+            Vector2 q = { p.x + dir.x * (t0 + sign * step), p.y + dir.y * (t0 + sign * step) };
+            if (ShapeHitTest(s, q)) { inside = q; found = true; }
+        }
+    }
+    if (!found || ShapeHitTest(s, toward)) return false;
+
+    float side = ((toward.x - inside.x) * dir.x + (toward.y - inside.y) * dir.y >= 0.0f) ? 1.0f : -1.0f;
+    Vector2 far = { inside.x + dir.x * side * 2.0f * reach, inside.y + dir.y * side * 2.0f * reach };
+    *out = ExitPoint(s, inside, far);
+    return true;
+}
+
+bool DocConnectionShiftSegment(const Document *doc, const Connection *base,
+                               const Vector2 *path, int count, int segment, float offset,
+                               Connection *out)
+{
+    if (segment < 0 || segment + 1 >= count) return false;
+    int fromIndex = DocFindById(doc, base->fromId);
+    int toIndex   = DocFindById(doc, base->toId);
+    if (fromIndex < 0 || toIndex < 0) return false;
+
+    Vector2 a = path[segment], b = path[segment + 1];
+    float   len = SegLength(a, b);
+    if (len <= 0.0f) return false;
+    Vector2 dir = { (b.x - a.x) / len, (b.y - a.y) / len };
+    Vector2 nrm = { -dir.y, dir.x };
+    Vector2 a2  = { a.x + nrm.x * offset, a.y + nrm.y * offset };
+    Vector2 b2  = { b.x + nrm.x * offset, b.y + nrm.y * offset };
+
+    *out = *base;
+    Vector2 page = PageGetSize(doc->page);
+    Vector2 moved[2] = { a2, b2 };
+    int     ends[2]  = { segment, segment + 1 };
+
+    for (int k = 0; k < 2; k++) {
+        int     i = ends[k];
+        Vector2 other = moved[1 - k];
+        if (i == 0 || i == count - 1) {
+            // Extremo: se desliza por el contorno manteniendo la dirección del tramo
+            const Shape *s = &doc->shapes[(i == 0) ? fromIndex : toIndex];
+            Vector2 q;
+            if (!LineBoundaryPoint(s, moved[k], dir, other, &q)) return false;
+            if (i == 0) out->fromAnchor = ShapeWorldToLocal(s, q);
+            else        out->toAnchor   = ShapeWorldToLocal(s, q);
+        } else {
+            // Doblez: se desplaza con el tramo (sin salir de la hoja)
+            Vector2 q = moved[k];
+            if (q.x < 0.0f || q.y < 0.0f || q.x > page.x || q.y > page.y) return false;
+            out->points[i - 1] = q;
+        }
+    }
+    return true;
 }

@@ -133,6 +133,10 @@ int main(void)
         // O: modo ortogonal (solo tramos horizontales y verticales) en las conexiones seleccionadas
         if (!typing && !ctrl && IsKeyPressed(KEY_O)) SelToggleOrthogonal(&selection, &doc);
 
+        // I: activar o desactivar el imán (guías de alineación y ángulos rectos).
+        // Más adelante este interruptor irá en la pestaña Opciones
+        if (!typing && !ctrl && IsKeyPressed(KEY_I)) selectTool.magnet = !selectTool.magnet;
+
         // Supr: borrar los seleccionados  ·  Ctrl+A: seleccionar todo
         if (!typing && IsKeyPressed(KEY_DELETE)) SelDelete(&selection, &doc);
         if (!typing && ctrl && IsKeyPressed(KEY_A)) SelSelectAll(&selection, &doc);
@@ -261,15 +265,16 @@ int main(void)
                      PlacementTypeName(&placement));
         else if (selection.count == 1 && DocFindConnectionById(&doc, selection.ids[0]) >= 0)
             snprintf(status, sizeof status,
-                     "Conexión  ·  Doble clic o Enter: etiqueta  ·  Arrastra la línea para doblarla o sus extremos para moverlos  ·  Doble clic en un punto lo quita  ·  O: ortogonal");
+                     "Conexión  ·  Doble clic o Enter: etiqueta  ·  Arrastra la línea para moverla, el rombo central para doblarla o los extremos  ·  Doble clic en un punto lo quita  ·  O: ortogonal");
         else if (selection.count == 1)
-            snprintf(status, sizeof status, "1 elemento seleccionado  ·  Doble clic o Enter para escribir  ·  Supr para borrar");
+            snprintf(status, sizeof status, "1 elemento seleccionado  ·  Doble clic o Enter para escribir  ·  Ctrl al redimensionar: desde el centro  ·  Supr para borrar");
         else if (selection.count > 1)
             snprintf(status, sizeof status, "%d elementos seleccionados  ·  Supr para borrar",
                      selection.count);
         else
-            snprintf(status, sizeof status, "Herramienta: %s  ·  Ctrl+Z deshacer  ·  Ctrl+Y rehacer",
-                     (tool == TOOL_HAND) ? "Mano (H)" : "Cursor (C)");
+            snprintf(status, sizeof status,
+                     "Herramienta: %s  ·  Imán: %s (I; Alt al arrastrar lo anula)  ·  Ctrl+Z deshacer  ·  Ctrl+Y rehacer",
+                     (tool == TOOL_HAND) ? "Mano (H)" : "Cursor (C)", selectTool.magnet ? "sí" : "no");
 
         // ===== 3) Dibujar =====
         BeginDrawing();

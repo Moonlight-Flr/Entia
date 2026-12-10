@@ -21,6 +21,7 @@
 #define COL_PAGE         (Color){ 255, 255, 255, 255 }  // la hoja
 #define COL_TEXT         (Color){  40,  42,  48, 255 }
 #define COL_TEXT_MUTED   (Color){ 110, 115, 125, 255 }
+#define COL_GUIDE        (Color){ 225,  50, 140, 255 }  // guías de alineación al mover
 #define COL_ACCENT       (Color){  50, 110, 200, 255 }  // pestaña activa, selección...
 #define COL_UNSAVED      (Color){ 200,  40,  40, 255 }  // nombre de archivo sin guardar
 #define COL_SAVED        (Color){  30, 140,  60, 255 }  // nombre de archivo guardado

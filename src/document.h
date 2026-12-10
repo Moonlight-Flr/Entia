@@ -72,12 +72,33 @@ bool   DocConnectionSidePaths(const Document *doc, const Connection *c,
 // endereza ("imán"). Devuelve false si no se pudo (símbolo inexistente)
 bool   DocConnectionSetAnchor(const Document *doc, Connection *c, int end, Vector2 mouse, float snap);
 
+// Punto de control de un extremo (el fijado en el contorno o el centro del símbolo) y su vecino
+// (el doblez más cercano o el otro extremo). Sirve para saber si ese tramo está recto
+bool   DocConnectionEndControl(const Document *doc, const Connection *c, int end,
+                               Vector2 *point, Vector2 *neighbor);
+
 // Vuelve a calcular el extremo automáticamente (hacia el otro símbolo)
 void   DocConnectionClearAnchor(Connection *c, int end);
 
 // Imán para un doblez: si queda a menos de 'snap' de la misma x o y que su vecino,
 // se alinea con él (el tramo queda perfectamente horizontal o vertical)
 void   DocConnectionSnapBend(const Document *doc, Connection *c, int index, float snap);
+
+// ---------- Mover un tramo en paralelo ----------
+
+// Copia de la conexión con los extremos fijados donde están y un doblez en cada esquina del
+// recorrido que se ve: así cada tramo se puede mover por separado. También devuelve ese
+// recorrido. Devuelve false si tiene demasiadas esquinas o falta algún símbolo
+bool   DocConnectionMaterialize(const Document *doc, const Connection *c, Connection *out,
+                                Vector2 path[CONN_PATH_MAX], int *count);
+
+// Desplaza el tramo 'segment' del recorrido 'path' (el de 'base' materializada) una distancia
+// 'offset' en perpendicular, sin girarlo. Si el tramo toca un símbolo, su extremo se desliza
+// por el contorno. Escribe el resultado en 'out' y devuelve false si no es posible (la línea
+// dejaría de tocar el símbolo o un doblez saldría de la hoja)
+bool   DocConnectionShiftSegment(const Document *doc, const Connection *base,
+                                 const Vector2 *path, int count, int segment, float offset,
+                                 Connection *out);
 
 // ---------- Etiquetas de las conexiones ----------
 

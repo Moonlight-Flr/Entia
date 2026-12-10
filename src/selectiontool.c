@@ -2,6 +2,7 @@
 #include <math.h>
 #include "selectiontool.h"
 #include "theme.h"
+#include "gfx.h"
 
 #define DRAG_THRESHOLD    4.0f    // píxeles de pantalla para que un clic pase a ser arrastre
 #define SELECT_PADDING    4.0f    // separación del marco de selección (píxeles de pantalla)
@@ -100,6 +101,46 @@ static int BendUnderMouse(const Connection *c, Camera2D cam)
     return -1;
 }
 
+// Puntos medios de los tramos (para crear dobleces). Solo en tramos bastante largos en
+// pantalla; los demás quedan en (NAN) y no se dibujan ni se pueden pulsar
+#define MID_MIN_SCREEN 28.0f
+static int SegmentMidpoints(const Connection *c, const Document *doc, Camera2D cam,
+                            Vector2 mids[CONN_PATH_MAX], bool usable[CONN_PATH_MAX])
+{
+    Vector2 path[CONN_PATH_MAX];
+    int n = DocConnectionPath(doc, c, path);
+    for (int i = 0; i + 1 < n; i++) {
+        mids[i]   = (Vector2){ (path[i].x + path[i + 1].x) / 2, (path[i].y + path[i + 1].y) / 2 };
+        usable[i] = Distance(GetWorldToScreen2D(path[i], cam), GetWorldToScreen2D(path[i + 1], cam))
+                    >= MID_MIN_SCREEN;
+    }
+    return (n >= 2) ? n - 1 : 0;
+}
+
+// Punto medio bajo el ratón (índice del tramo), o -1
+static int MidpointUnderMouse(const Connection *c, const Document *doc, Camera2D cam)
+{
+    Vector2 mids[CONN_PATH_MAX];
+    bool    usable[CONN_PATH_MAX];
+    int     n = SegmentMidpoints(c, doc, cam, mids, usable);
+    for (int i = 0; i < n; i++)
+        if (usable[i] && Distance(GetWorldToScreen2D(mids[i], cam), GetMousePosition()) <= HANDLE_HIT)
+            return i;
+    return -1;
+}
+
+// Tramo del recorrido más cercano al punto
+static int NearestSegment(const Vector2 *path, int n, Vector2 p)
+{
+    int   best = 0;
+    float bestDistance = 1e30f;
+    for (int i = 0; i + 1 < n; i++) {
+        float d = PathDistance(&path[i], 2, p);
+        if (d < bestDistance) { bestDistance = d; best = i; }
+    }
+    return best;
+}
+
 // Extremo de la conexión bajo el ratón (CONN_END_FROM / CONN_END_TO), o -1
 static int EndpointUnderMouse(const Connection *c, const Document *doc, Camera2D cam)
 {
@@ -186,20 +227,22 @@ static bool SizeIsValid(const Shape *s, Vector2 page)
 }
 
 // Redimensiona según la posición del ratón. Esquinas: proporcional. Lados: solo esa medida.
-// Todo se calcula en el sistema propio del símbolo (sin rotar) y luego se vuelve a girar.
-static void ApplyResize(SelectionTool *t, Shape *s, Vector2 world, Vector2 page)
+// Con 'fromCenter' (Ctrl) el centro queda fijo y crecen los dos lados a la vez; si no, queda
+// fijo el lado o la esquina opuesta. Todo se calcula en el sistema propio del símbolo (sin rotar)
+static void ApplyResize(SelectionTool *t, Shape *s, Vector2 world, Vector2 page, bool fromCenter)
 {
     Rectangle b0 = t->startBounds;
     Vector2   c0 = RectCenter(b0);
     float     w0 = b0.width, h0 = b0.height;
     int       hx = HANDLE_X[t->handle], hy = HANDLE_Y[t->handle];
 
-    // Ratón en coordenadas locales y punto opuesto (el que queda fijo)
+    // Ratón en coordenadas locales y punto fijo (el opuesto, o el centro con Ctrl)
     Vector2 m = Rotate((Vector2){ world.x - c0.x, world.y - c0.y }, -s->rotation);
-    Vector2 anchor = { -hx * w0 / 2, -hy * h0 / 2 };
+    Vector2 anchor = fromCenter ? (Vector2){ 0, 0 } : (Vector2){ -hx * w0 / 2, -hy * h0 / 2 };
+    float   span   = fromCenter ? 2.0f : 1.0f;   // desde el centro, la medida es el doble
 
-    float w = (hx != 0) ? (m.x - anchor.x) * hx : w0;
-    float h = (hy != 0) ? (m.y - anchor.y) * hy : h0;
+    float w = (hx != 0) ? (m.x - anchor.x) * hx * span : w0;
+    float h = (hy != 0) ? (m.y - anchor.y) * hy * span : h0;
 
     if (hx != 0 && hy != 0) {
         // Esquina: misma escala en ancho y alto
@@ -212,10 +255,10 @@ static void ApplyResize(SelectionTool *t, Shape *s, Vector2 world, Vector2 page)
         h = MaxF(h, MIN_SIZE);
     }
 
-    // Nuevo centro: el punto fijo más media medida hacia el lado arrastrado
+    // Nuevo centro: el mismo (Ctrl) o el punto fijo más media medida hacia el lado arrastrado
     Vector2 localCenter = {
-        (hx != 0) ? anchor.x + hx * w / 2 : 0.0f,
-        (hy != 0) ? anchor.y + hy * h / 2 : 0.0f,
+        (hx != 0 && !fromCenter) ? anchor.x + hx * w / 2 : 0.0f,
+        (hy != 0 && !fromCenter) ? anchor.y + hy * h / 2 : 0.0f,
     };
     Vector2   r        = Rotate(localCenter, s->rotation);
     Rectangle previous = s->bounds;
@@ -249,6 +292,150 @@ static void ApplyRotation(Shape *s, Vector2 world, bool snap, Vector2 page)
     if (!FitsInPage(s, page)) s->rotation = previous;
 }
 
+// ---------- Guías de alineación (imán al mover) ----------
+
+// Posible ajuste en un eje: cuánto mover y entre qué dos cajas se dibuja la guía
+typedef struct {
+    float     delta;      // desplazamiento que deja alineados los dos puntos
+    float     distance;   // |delta|: gana el más pequeño
+    Rectangle moving;     // caja del que se mueve (antes del ajuste)
+    Rectangle target;     // caja de referencia
+} SnapCandidate;
+
+static Rectangle PointRect(Vector2 p) { return (Rectangle){ p.x, p.y, 0, 0 }; }
+
+static void Consider(SnapCandidate *best, float delta, Rectangle moving, Rectangle target)
+{
+    float d = fabsf(delta);
+    if (d < best->distance) {
+        best->delta = delta; best->distance = d; best->moving = moving; best->target = target;
+    }
+}
+
+// Ajusta el desplazamiento del grupo para alinear centros con otros símbolos, o para dejar
+// rectas (horizontales o verticales) las conexiones que salen del grupo. Prepara las guías
+static void SnapGroupMove(SelectionTool *t, const Selection *sel, const Document *doc,
+                          Vector2 *wanted, float snap, Rectangle g, Vector2 page)
+{
+    t->guideOn[0] = t->guideOn[1] = false;
+    if (snap <= 0.0f) return;
+
+    Vector2       shift = { wanted->x - t->applied.x, wanted->y - t->applied.y };
+    SnapCandidate best[2];
+    for (int axis = 0; axis < 2; axis++)
+        best[axis] = (SnapCandidate){ .delta = 0.0f, .distance = snap };
+
+    // Centros de los símbolos que se mueven frente a los que se quedan quietos
+    for (int i = 0; i < doc->count; i++) {
+        const Shape *s = &doc->shapes[i];
+        if (!SelContains(sel, s->id)) continue;
+        Rectangle sb = ShapeVisualBounds(s);
+        sb.x += shift.x; sb.y += shift.y;
+        Vector2 sc = RectCenter(sb);
+
+        for (int j = 0; j < doc->count; j++) {
+            const Shape *o = &doc->shapes[j];
+            if (SelContains(sel, o->id)) continue;
+            Rectangle ob = ShapeVisualBounds(o);
+            Vector2   oc = RectCenter(ob);
+            Consider(&best[0], oc.x - sc.x, sb, ob);
+            Consider(&best[1], oc.y - sc.y, sb, ob);
+        }
+    }
+
+    // Conexiones con un solo extremo en el grupo: que su primer tramo quede recto
+    for (int i = 0; i < doc->connCount; i++) {
+        const Connection *c = &doc->conns[i];
+        bool fromSel = SelContains(sel, c->fromId), toSel = SelContains(sel, c->toId);
+        if (fromSel == toSel) continue;
+
+        Vector2 p, q;
+        if (!DocConnectionEndControl(doc, c, fromSel ? CONN_END_FROM : CONN_END_TO, &p, &q)) continue;
+        p.x += shift.x; p.y += shift.y;
+        Consider(&best[0], q.x - p.x, PointRect(p), PointRect(q));
+        Consider(&best[1], q.y - p.y, PointRect(p), PointRect(q));
+    }
+
+    Vector2 before = *wanted;
+    if (best[0].distance < snap) wanted->x += best[0].delta;
+    if (best[1].distance < snap) wanted->y += best[1].delta;
+    wanted->x = Clampf(wanted->x, -g.x, page.x - (g.x + g.width));
+    wanted->y = Clampf(wanted->y, -g.y, page.y - (g.y + g.height));
+
+    // Guías: una línea que recorre las dos cajas, ya alineadas
+    for (int axis = 0; axis < 2; axis++) {
+        if (best[axis].distance >= snap) continue;
+        float     applied = (axis == 0) ? wanted->x - before.x : wanted->y - before.y;
+        if (fabsf(applied - best[axis].delta) > 0.01f) continue;   // la hoja impidió el ajuste
+        Rectangle m = best[axis].moving, o = best[axis].target;
+        m.x += wanted->x - before.x;
+        m.y += wanted->y - before.y;
+        if (axis == 0) {
+            float x = o.x + o.width / 2;
+            t->guide[0][0] = (Vector2){ x, fminf(m.y, o.y) };
+            t->guide[0][1] = (Vector2){ x, fmaxf(m.y + m.height, o.y + o.height) };
+        } else {
+            float y = o.y + o.height / 2;
+            t->guide[1][0] = (Vector2){ fminf(m.x, o.x), y };
+            t->guide[1][1] = (Vector2){ fmaxf(m.x + m.width, o.x + o.width), y };
+        }
+        t->guideOn[axis] = true;
+    }
+}
+
+// Mueve el tramo que se arrastra (en paralelo). Si el imán está activo, se ajusta para pasar
+// por el centro de los símbolos que une. Si el desplazamiento no es posible entero (la línea
+// dejaría de tocar un símbolo), se queda en el límite
+static void ApplySegmentShift(SelectionTool *t, Connection *conn, const Document *doc,
+                              Vector2 world, float snap)
+{
+    Vector2 a = t->segPath[t->segIndex], b = t->segPath[t->segIndex + 1];
+    float   len = Distance(a, b);
+    if (len <= 0.0f) return;
+    Vector2 nrm = { -(b.y - a.y) / len, (b.x - a.x) / len };
+    float   d   = (world.x - t->pressWorld.x) * nrm.x + (world.y - t->pressWorld.y) * nrm.y;
+
+    t->guideOn[0] = t->guideOn[1] = false;
+    if (snap > 0.0f) {
+        int   ids[2] = { conn->fromId, conn->toId };
+        float bestDistance = snap;
+        for (int k = 0; k < 2; k++) {
+            int index = DocFindById(doc, ids[k]);
+            if (index < 0) continue;
+            Vector2 c  = RectCenter(doc->shapes[index].bounds);
+            float   ds = (c.x - a.x) * nrm.x + (c.y - a.y) * nrm.y;
+            if (fabsf(d - ds) < bestDistance) {
+                bestDistance = fabsf(d - ds);
+                d = ds;
+                // Guía: del centro del símbolo a lo largo del tramo
+                Vector2 a2 = { a.x + nrm.x * ds, a.y + nrm.y * ds }, b2 = { b.x + nrm.x * ds, b.y + nrm.y * ds };
+                Vector2 far = (Distance(c, a2) > Distance(c, b2)) ? a2 : b2;
+                t->guide[0][0] = c;
+                t->guide[0][1] = far;
+                t->guideOn[0]  = true;
+            }
+        }
+    }
+
+    Connection moved;
+    if (DocConnectionShiftSegment(doc, &t->segBase, t->segPath, t->segCount, t->segIndex, d, &moved)) {
+        *conn = moved;
+        return;
+    }
+    // No cabe entero: el mayor desplazamiento posible en esa dirección (búsqueda binaria)
+    t->guideOn[0] = false;
+    float lo = 0.0f, hi = 1.0f;
+    for (int i = 0; i < 14; i++) {
+        float mid = (lo + hi) / 2;
+        if (DocConnectionShiftSegment(doc, &t->segBase, t->segPath, t->segCount, t->segIndex, d * mid, &moved))
+            lo = mid;
+        else
+            hi = mid;
+    }
+    if (DocConnectionShiftSegment(doc, &t->segBase, t->segPath, t->segCount, t->segIndex, d * lo, &moved))
+        *conn = moved;
+}
+
 // ---------- Funciones públicas ----------
 
 void SelectionToolInit(SelectionTool *t)
@@ -270,12 +457,17 @@ void SelectionToolInit(SelectionTool *t)
     t->lastEndIndex       = -1;
     t->lastEndTime        = -1.0;
     t->labelGrab          = (Vector2){ 0, 0 };
+    t->magnet             = true;
+    t->guideOn[0]         = t->guideOn[1] = false;
+    t->segIndex           = -1;
+    t->segCount           = 0;
 }
 
 bool SelectionToolIsBusy(const SelectionTool *t)
 {
     return t->mode == SELECT_MOVING || t->mode == SELECT_RESIZING || t->mode == SELECT_ROTATING ||
-           t->mode == SELECT_BENDING || t->mode == SELECT_ENDPOINT || t->mode == SELECT_LABEL;
+           t->mode == SELECT_BENDING || t->mode == SELECT_ENDPOINT || t->mode == SELECT_LABEL ||
+           t->mode == SELECT_SEGMENT;
 }
 
 int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Document *doc,
@@ -287,6 +479,7 @@ int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Docu
     if (t->mode == SELECT_BENDING)  return MOUSE_CURSOR_RESIZE_ALL;
     if (t->mode == SELECT_ENDPOINT) return MOUSE_CURSOR_RESIZE_ALL;
     if (t->mode == SELECT_LABEL)    return MOUSE_CURSOR_RESIZE_ALL;
+    if (t->mode == SELECT_SEGMENT)  return MOUSE_CURSOR_RESIZE_ALL;
 
     // Sobre cualquier etiqueta: se puede arrastrar
     if (CheckCollisionPointRec(GetMousePosition(), canvas) &&
@@ -298,6 +491,9 @@ int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Docu
     if (c != NULL && CheckCollisionPointRec(GetMousePosition(), canvas)) {
         Camera2D cam   = CanvasViewCamera(view, canvas);
         Vector2  world = GetScreenToWorld2D(GetMousePosition(), cam);
+        if (MidpointUnderMouse(c, doc, cam) >= 0 && EndpointUnderMouse(c, doc, cam) < 0 &&
+            BendUnderMouse(c, cam) < 0)
+            return MOUSE_CURSOR_POINTING_HAND;
         if (EndpointUnderMouse(c, doc, cam) >= 0 || BendUnderMouse(c, cam) >= 0 ||
             OverConnection(c, doc, world, 1.0f / view->zoom))
             return MOUSE_CURSOR_RESIZE_ALL;
@@ -318,7 +514,8 @@ bool SelectionToolOverHandle(const Selection *sel, const Document *doc,
     Camera2D cam = CanvasViewCamera(view, canvas);
 
     const Connection *c = SingleConnection(sel, doc);
-    if (c != NULL) return EndpointUnderMouse(c, doc, cam) >= 0 || BendUnderMouse(c, cam) >= 0;
+    if (c != NULL) return EndpointUnderMouse(c, doc, cam) >= 0 || BendUnderMouse(c, cam) >= 0 ||
+                          MidpointUnderMouse(c, doc, cam) >= 0;
 
     const Shape *s = SingleSelected(sel, doc);
     return s != NULL && HandleUnderMouse(s, cam, 1.0f / view->zoom) >= 0;
@@ -333,7 +530,11 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
     Vector2  world    = GetScreenToWorld2D(mouse, cam);
     Vector2  page     = PageGetSize(doc->page);
     bool     shift    = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT);
-    bool     additive = shift || IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+    bool     ctrl     = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+    bool     additive = shift || ctrl;
+    // Imán (guías, ángulos rectos...): activado en las opciones y sin mantener Alt
+    bool     magnet   = t->magnet && !IsKeyDown(KEY_LEFT_ALT) && !IsKeyDown(KEY_RIGHT_ALT);
+    float    snap     = magnet ? SNAP_DISTANCE * px : 0.0f;
 
     // ---- 1) Pulsar sobre el lienzo ----
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, canvas)) {
@@ -347,6 +548,7 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
         int         handle = (single != NULL) ? HandleUnderMouse(single, cam, px) : -1;
         int         endpt  = (conn != NULL) ? EndpointUnderMouse(conn, doc, cam) : -1;
         int         bend   = (conn != NULL && endpt < 0) ? BendUnderMouse(conn, cam) : -1;
+        int         mid    = (conn != NULL && endpt < 0 && bend < 0) ? MidpointUnderMouse(conn, doc, cam) : -1;
 
         if (endpt >= 0) {
             // Doble clic sobre un extremo: vuelve a ser automático. Clic simple: se arrastra
@@ -372,6 +574,13 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
                 t->bendIndex     = bend;
                 t->mode          = SELECT_BENDING;
             }
+        } else if (mid >= 0) {
+            // Punto medio de un tramo: al arrastrarlo se crea un doblez nuevo ahí
+            Vector2 mids[CONN_PATH_MAX];
+            bool    usable[CONN_PATH_MAX];
+            SegmentMidpoints(conn, doc, cam, mids, usable);
+            t->bendIndex = DocConnectionInsertIndex(doc, conn, mids[mid]);
+            t->mode      = SELECT_BEND_PENDING;
         } else if (DocHitTestLabel(doc, world) >= 0) {
             // Etiqueta de una conexión: se selecciona la conexión y, si se arrastra, se mueve
             const Connection *lc = &doc->conns[DocHitTestLabel(doc, world)];
@@ -382,9 +591,8 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
             t->labelGrab = (Vector2){ box.x + box.width / 2 - world.x, box.y + box.height / 2 - world.y };
             t->mode      = SelContains(sel, lc->id) ? SELECT_LABEL_PENDING : SELECT_IDLE;
         } else if (conn != NULL && OverConnection(conn, doc, world, px)) {
-            // Pulsar sobre la línea seleccionada: si se arrastra, se crea un doblez ahí
-            t->bendIndex = DocConnectionInsertIndex(doc, conn, world);
-            t->mode      = SELECT_BEND_PENDING;
+            // Pulsar sobre la línea seleccionada: si se arrastra, ese tramo se mueve en paralelo
+            t->mode = SELECT_SEGMENT_PENDING;
         } else if (handle == HANDLE_ROTATE) {
             t->mode = SELECT_ROTATING;
         } else if (handle >= 0) {
@@ -436,12 +644,13 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
                 Clampf(world.x - t->pressWorld.x, -g.x, page.x - (g.x + g.width)),
                 Clampf(world.y - t->pressWorld.y, -g.y, page.y - (g.y + g.height)),
             };
+            SnapGroupMove(t, sel, doc, &wanted, snap, g, page);
             SelMove(sel, doc, (Vector2){ wanted.x - t->applied.x, wanted.y - t->applied.y });
             t->applied = wanted;
         }
 
         Shape *single = SingleSelected(sel, doc);
-        if (single != NULL && t->mode == SELECT_RESIZING) ApplyResize(t, single, world, page);
+        if (single != NULL && t->mode == SELECT_RESIZING) ApplyResize(t, single, world, page, ctrl);
         if (single != NULL && t->mode == SELECT_ROTATING) ApplyRotation(single, world, shift, page);
 
         // Doblar una conexión: al empezar a arrastrar la línea se inserta un punto nuevo
@@ -455,8 +664,20 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
         if (conn != NULL && t->mode == SELECT_BENDING &&
             t->bendIndex >= 0 && t->bendIndex < conn->pointCount) {
             conn->points[t->bendIndex] = ClampToPage(world, page);
-            DocConnectionSnapBend(doc, conn, t->bendIndex, SNAP_DISTANCE * px);
+            DocConnectionSnapBend(doc, conn, t->bendIndex, snap);
         }
+
+        // Mover un tramo en paralelo: al empezar, la conexión se "materializa" (extremos fijados
+        // y un doblez en cada esquina) para poder mover ese tramo sin cambiar los demás
+        if (conn != NULL && t->mode == SELECT_SEGMENT_PENDING && MovedEnough(mouse, t->pressScreen)) {
+            if (DocConnectionMaterialize(doc, conn, &t->segBase, t->segPath, &t->segCount)) {
+                t->segIndex = NearestSegment(t->segPath, t->segCount, t->pressWorld);
+                t->mode     = SELECT_SEGMENT;
+            } else {
+                t->mode = SELECT_IDLE;   // demasiadas esquinas
+            }
+        }
+        if (conn != NULL && t->mode == SELECT_SEGMENT) ApplySegmentShift(t, conn, doc, world, snap);
 
         // Arrastrar una etiqueta: queda unida al punto más cercano de su línea
         if (t->mode == SELECT_LABEL_PENDING && MovedEnough(mouse, t->pressScreen)) t->mode = SELECT_LABEL;
@@ -470,7 +691,7 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
         // Arrastrar un extremo: se desliza por el contorno de su símbolo (sin despegarse).
         // Solo se fija de verdad cuando el ratón se ha movido (un clic suelto no cambia nada)
         if (conn != NULL && t->mode == SELECT_ENDPOINT && MovedEnough(mouse, t->pressScreen))
-            DocConnectionSetAnchor(doc, conn, t->endIndex, world, SNAP_DISTANCE * px);
+            DocConnectionSetAnchor(doc, conn, t->endIndex, world, snap);
     }
 
     // ---- 3) Soltar ----
@@ -485,9 +706,11 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
                 if (RectContains(box, ShapeVisualBounds(&doc->shapes[i])))
                     SelAdd(sel, doc->shapes[i].id);
         }
-        t->mode     = SELECT_IDLE;
-        t->handle   = -1;
-        t->endIndex = -1;
+        t->mode       = SELECT_IDLE;
+        t->handle     = -1;
+        t->endIndex   = -1;
+        t->segIndex   = -1;
+        t->guideOn[0] = t->guideOn[1] = false;
     }
 }
 
@@ -571,6 +794,20 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
                 DrawRectangleLinesEx(r, px, COL_ACCENT);
             }
 
+            // Puntos medios de los tramos (pequeños rombos): arrastrándolos se crea un doblez
+            Camera2D cam = CanvasViewCamera(view, canvas);
+            Vector2  mids[CONN_PATH_MAX];
+            bool     usable[CONN_PATH_MAX];
+            int      segments = SegmentMidpoints(conn, doc, cam, mids, usable);
+            float    md = 3.5f * px;
+            for (int i = 0; i < segments; i++) {
+                if (!usable[i]) continue;
+                Vector2 p = mids[i];
+                Vector2 q[4] = { { p.x, p.y - md }, { p.x + md, p.y }, { p.x, p.y + md }, { p.x - md, p.y } };
+                GfxFillPolygon(q, 4, WHITE);
+                GfxStrokePolygon(q, 4, px, COL_ACCENT);
+            }
+
             Vector2 path[CONN_PATH_MAX];
             int     n = DocConnectionPath(doc, conn, path);
             if (n >= 2) {
@@ -582,6 +819,12 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
                 }
             }
         }
+
+        // Guías de alineación (mientras se mueve algo con el imán activo)
+        if (t->mode == SELECT_MOVING || t->mode == SELECT_SEGMENT)
+            for (int axis = 0; axis < 2; axis++)
+                if (t->guideOn[axis])
+                    GfxDashedLine(t->guide[axis][0], t->guide[axis][1], px, 5.0f * px, 3.0f * px, COL_GUIDE);
 
         // Recuadro de selección
         if (t->mode == SELECT_MARQUEE && MovedEnough(GetMousePosition(), t->pressScreen)) {
