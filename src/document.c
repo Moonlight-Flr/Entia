@@ -508,3 +508,147 @@ void DocConnectionSnapBend(const Document *doc, Connection *c, int index, float 
     q->x = x;
     q->y = y;
 }
+
+// ---------- Etiquetas ----------
+
+#define LABEL_PAD         2.0f     // margen de la caja de la etiqueta alrededor del texto
+#define LABEL_MAX_OFFSET 150.0f    // distancia máxima de la etiqueta a su línea
+
+static float SegLength(Vector2 a, Vector2 b)
+{
+    float dx = b.x - a.x, dy = b.y - a.y;
+    return sqrtf(dx * dx + dy * dy);
+}
+
+// Punto del recorrido que está a la fracción 't' (0..1) de su longitud, y la dirección
+// del tramo en ese punto (vector unitario)
+static void PathPointAt(const Vector2 *p, int n, float t, Vector2 *point, Vector2 *dir)
+{
+    float total = 0.0f;
+    for (int i = 0; i + 1 < n; i++) total += SegLength(p[i], p[i + 1]);
+
+    float target = t * total, walked = 0.0f;
+    for (int i = 0; i + 1 < n; i++) {
+        float len = SegLength(p[i], p[i + 1]);
+        if (len <= 0.0f) continue;
+        if (walked + len >= target || i + 2 == n) {
+            float f = (target - walked) / len;
+            if (f < 0.0f) f = 0.0f;
+            if (f > 1.0f) f = 1.0f;
+            *point = (Vector2){ p[i].x + (p[i + 1].x - p[i].x) * f, p[i].y + (p[i + 1].y - p[i].y) * f };
+            *dir   = (Vector2){ (p[i + 1].x - p[i].x) / len, (p[i + 1].y - p[i].y) / len };
+            return;
+        }
+        walked += len;
+    }
+    *point = p[0];
+    *dir   = (Vector2){ 1, 0 };
+}
+
+// Punto del recorrido más cercano a 'q' y su fracción 't' de la longitud total
+static Vector2 PathNearest(const Vector2 *p, int n, Vector2 q, float *t)
+{
+    float   total = 0.0f, walked = 0.0f, bestWalk = 0.0f, bestDist = 1e30f;
+    Vector2 best = p[0];
+    for (int i = 0; i + 1 < n; i++) total += SegLength(p[i], p[i + 1]);
+
+    for (int i = 0; i + 1 < n; i++) {
+        Vector2 a = p[i], b = p[i + 1];
+        float   len = SegLength(a, b);
+        float   f = 0.0f;
+        if (len > 0.0f) {
+            f = ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / (len * len);
+            if (f < 0.0f) f = 0.0f;
+            if (f > 1.0f) f = 1.0f;
+        }
+        Vector2 c = { a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f };
+        float   d = (c.x - q.x) * (c.x - q.x) + (c.y - q.y) * (c.y - q.y);
+        if (d < bestDist) { bestDist = d; best = c; bestWalk = walked + f * len; }
+        walked += len;
+    }
+    *t = (total > 0.0f) ? bestWalk / total : 0.5f;
+    return best;
+}
+
+// Centro de la etiqueta, para un bloque de texto de ancho 'w' y alto 'h'
+static bool LabelCenter(const Document *doc, const Connection *c, float w, float h, Vector2 *out)
+{
+    Vector2 path[CONN_PATH_MAX];
+    int n = DocConnectionPath(doc, c, path);
+    if (n < 2) return false;
+
+    if (c->labelPlaced) {
+        Vector2 point, dir;
+        PathPointAt(path, n, c->labelT, &point, &dir);
+        *out = (Vector2){ point.x + c->labelOffset.x, point.y + c->labelOffset.y };
+        return true;
+    }
+
+    // Automática: en el centro de la línea, a un lado (encima, o a la derecha si es vertical),
+    // a la distancia justa para que el texto no toque la línea
+    Vector2 point, dir;
+    PathPointAt(path, n, 0.5f, &point, &dir);
+    Vector2 normal = { dir.y, -dir.x };
+    if (normal.y > 0.0f || (normal.y == 0.0f && normal.x < 0.0f)) normal = (Vector2){ -normal.x, -normal.y };
+    float extent = fabsf(normal.x) * w / 2 + fabsf(normal.y) * h / 2 + CONN_LABEL_GAP;
+    *out = (Vector2){ point.x + normal.x * extent, point.y + normal.y * extent };
+    return true;
+}
+
+bool DocConnectionLabelLayout(const Document *doc, const Connection *c, TextLayout *out)
+{
+    TextLayoutBuild(out, c->label, CONN_LABEL_FONT, false, 1e9f);   // sin cortar líneas
+    float w = TextLayoutWidth(out), h = TextLayoutHeight(out);
+
+    Vector2 center;
+    if (!LabelCenter(doc, c, w, h, &center)) return false;
+
+    float y = center.y - h / 2;
+    for (int i = 0; i < out->count; i++) {
+        out->lines[i].x = center.x - out->lines[i].width / 2;
+        out->lines[i].y = y;
+        y += out->lineHeight;
+    }
+    return true;
+}
+
+Rectangle DocConnectionLabelBounds(const Document *doc, const Connection *c)
+{
+    TextLayout layout;
+    if (!DocConnectionLabelLayout(doc, c, &layout)) return (Rectangle){ 0, 0, 0, 0 };
+
+    float w = TextLayoutWidth(&layout), h = TextLayoutHeight(&layout);
+    if (w < 8.0f) w = 8.0f;   // etiqueta vacía: caja mínima
+    float cx = layout.lines[0].x + layout.lines[0].width / 2;
+    float top = layout.lines[0].y;
+    return (Rectangle){ cx - w / 2 - LABEL_PAD, top - LABEL_PAD, w + 2 * LABEL_PAD, h + 2 * LABEL_PAD };
+}
+
+int DocHitTestLabel(const Document *doc, Vector2 point)
+{
+    for (int i = doc->connCount - 1; i >= 0; i--) {
+        const Connection *c = &doc->conns[i];
+        if (c->label[0] != '\0' && CheckCollisionPointRec(point, DocConnectionLabelBounds(doc, c)))
+            return i;
+    }
+    return -1;
+}
+
+void DocConnectionMoveLabel(const Document *doc, Connection *c, Vector2 center)
+{
+    Vector2 path[CONN_PATH_MAX];
+    int n = DocConnectionPath(doc, c, path);
+    if (n < 2) return;
+
+    float   t;
+    Vector2 anchor = PathNearest(path, n, center, &t);
+    Vector2 offset = { center.x - anchor.x, center.y - anchor.y };
+    float   len = sqrtf(offset.x * offset.x + offset.y * offset.y);
+    if (len > LABEL_MAX_OFFSET) {   // que no se aleje demasiado de su línea
+        offset.x *= LABEL_MAX_OFFSET / len;
+        offset.y *= LABEL_MAX_OFFSET / len;
+    }
+    c->labelPlaced = true;
+    c->labelT      = t;
+    c->labelOffset = offset;
+}

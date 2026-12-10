@@ -1,4 +1,6 @@
+#include <string.h>
 #include "canvas.h"
+#include "fonts.h"
 #include "theme.h"
 #include "scroll.h"
 
@@ -159,6 +161,22 @@ void CanvasDrawConnection(const Document *doc, const Connection *c, float lineWi
     if (c->arrow) ConnectionDrawArrowHead(center[n - 2], center[n - 1], lineWidth, color);
 }
 
+void CanvasDrawLabel(const Document *doc, const Connection *c, Color color)
+{
+    if (c->label[0] == '\0') return;
+
+    TextLayout layout;
+    if (!DocConnectionLabelLayout(doc, c, &layout)) return;
+
+    char line[CONN_LABEL_MAX];
+    for (int i = 0; i < layout.count; i++) {
+        const TextLine *l = &layout.lines[i];
+        memcpy(line, c->label + l->start, (size_t)l->length);
+        line[l->length] = '\0';
+        DrawDocText(line, l->x, l->y, layout.fontSize, layout.bold, color);
+    }
+}
+
 void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
 {
     Vector2 ps = PageGetSize(doc->page);
@@ -181,6 +199,10 @@ void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
         // Símbolos, en orden (los últimos quedan encima)
         for (int i = 0; i < doc->count; i++)
             ShapeDraw(&doc->shapes[i]);
+
+        // Etiquetas de las conexiones (encima de todo, para que siempre se lean)
+        for (int i = 0; i < doc->connCount; i++)
+            CanvasDrawLabel(doc, &doc->conns[i], COL_SHAPE_TEXT);
 
     EndMode2D();
     EndScissorMode();

@@ -269,12 +269,13 @@ void SelectionToolInit(SelectionTool *t)
     t->endIndex           = -1;
     t->lastEndIndex       = -1;
     t->lastEndTime        = -1.0;
+    t->labelGrab          = (Vector2){ 0, 0 };
 }
 
 bool SelectionToolIsBusy(const SelectionTool *t)
 {
     return t->mode == SELECT_MOVING || t->mode == SELECT_RESIZING || t->mode == SELECT_ROTATING ||
-           t->mode == SELECT_BENDING || t->mode == SELECT_ENDPOINT;
+           t->mode == SELECT_BENDING || t->mode == SELECT_ENDPOINT || t->mode == SELECT_LABEL;
 }
 
 int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Document *doc,
@@ -285,6 +286,12 @@ int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Docu
     if (t->mode == SELECT_ROTATING) return MOUSE_CURSOR_POINTING_HAND;
     if (t->mode == SELECT_BENDING)  return MOUSE_CURSOR_RESIZE_ALL;
     if (t->mode == SELECT_ENDPOINT) return MOUSE_CURSOR_RESIZE_ALL;
+    if (t->mode == SELECT_LABEL)    return MOUSE_CURSOR_RESIZE_ALL;
+
+    // Sobre cualquier etiqueta: se puede arrastrar
+    if (CheckCollisionPointRec(GetMousePosition(), canvas) &&
+        DocHitTestLabel(doc, GetScreenToWorld2D(GetMousePosition(), CanvasViewCamera(view, canvas))) >= 0)
+        return MOUSE_CURSOR_RESIZE_ALL;
 
     // Conexión seleccionada: sobre un doblez o sobre la línea, flechas de mover
     const Connection *c = SingleConnection(sel, doc);
@@ -365,6 +372,15 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
                 t->bendIndex     = bend;
                 t->mode          = SELECT_BENDING;
             }
+        } else if (DocHitTestLabel(doc, world) >= 0) {
+            // Etiqueta de una conexión: se selecciona la conexión y, si se arrastra, se mueve
+            const Connection *lc = &doc->conns[DocHitTestLabel(doc, world)];
+            Rectangle box = DocConnectionLabelBounds(doc, lc);
+            if (additive) SelToggle(sel, lc->id);
+            else          SelSetSingle(sel, lc->id);
+            t->pressedId = lc->id;
+            t->labelGrab = (Vector2){ box.x + box.width / 2 - world.x, box.y + box.height / 2 - world.y };
+            t->mode      = SelContains(sel, lc->id) ? SELECT_LABEL_PENDING : SELECT_IDLE;
         } else if (conn != NULL && OverConnection(conn, doc, world, px)) {
             // Pulsar sobre la línea seleccionada: si se arrastra, se crea un doblez ahí
             t->bendIndex = DocConnectionInsertIndex(doc, conn, world);
@@ -440,6 +456,15 @@ void SelectionToolUpdate(SelectionTool *t, Selection *sel, Document *doc,
             t->bendIndex >= 0 && t->bendIndex < conn->pointCount) {
             conn->points[t->bendIndex] = ClampToPage(world, page);
             DocConnectionSnapBend(doc, conn, t->bendIndex, SNAP_DISTANCE * px);
+        }
+
+        // Arrastrar una etiqueta: queda unida al punto más cercano de su línea
+        if (t->mode == SELECT_LABEL_PENDING && MovedEnough(mouse, t->pressScreen)) t->mode = SELECT_LABEL;
+        if (t->mode == SELECT_LABEL) {
+            int index = DocFindConnectionById(doc, t->pressedId);
+            if (index >= 0)
+                DocConnectionMoveLabel(doc, &doc->conns[index],
+                                       (Vector2){ world.x + t->labelGrab.x, world.y + t->labelGrab.y });
         }
 
         // Arrastrar un extremo: se desliza por el contorno de su símbolo (sin despegarse).
@@ -528,6 +553,10 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
             const Connection *c = &doc->conns[index];
             CanvasDrawConnection(doc, c, 4.0f * px, Fade(COL_ACCENT, 0.45f));
             CanvasDrawConnection(doc, c, 1.5f, COL_ACCENT);
+            if (c->label[0] != '\0') {
+                CanvasDrawLabel(doc, c, COL_ACCENT);
+                DrawRectangleLinesEx(DocConnectionLabelBounds(doc, c), px, Fade(COL_ACCENT, 0.5f));
+            }
         }
 
         // Conexión seleccionada sola: sus puntos de doblez y sus dos extremos

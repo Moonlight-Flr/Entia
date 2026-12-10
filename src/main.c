@@ -18,6 +18,8 @@
 #include "history.h"
 #include "connecttool.h"
 
+#define CONN_DOUBLE_CLICK_HIT 6.0f   // distancia para hacer doble clic sobre una línea (píxeles)
+
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
 {
@@ -63,7 +65,7 @@ int main(void)
     ConnectTool connectTool;
     ConnectToolInit(&connectTool);
 
-    // Para detectar el doble clic sobre un símbolo
+    // Para detectar el doble clic sobre un símbolo o una conexión
     double lastClickTime = -1.0;
     int    lastClickId   = -1;
 
@@ -99,7 +101,7 @@ int main(void)
         // Escritura del texto de un símbolo
         if (editor.active) TextEditorUpdate(&editor, &doc);
 
-        // Enter o F2 con un símbolo seleccionado: empezar a escribir en él
+        // Enter o F2 con un símbolo o una conexión seleccionados: empezar a escribir
         if (!typing && selection.count == 1 && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_F2)))
             TextEditorBegin(&editor, &doc, selection.ids[0]);
 
@@ -159,6 +161,7 @@ int main(void)
         //  - mientras se escribe: clic dentro del símbolo coloca el cursor de texto;
         //    clic fuera termina la edición (conservando el texto)
         //  - doble clic sobre un símbolo: empezar a escribir en él
+        //  - doble clic sobre una conexión o su etiqueta: escribir la etiqueta
         bool clickConsumed = false;
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             if (editor.active) {
@@ -171,9 +174,17 @@ int main(void)
             } else if (overCanvas && tool == TOOL_SELECT && !PlacementIsActive(&placement) &&
                        !ConnectToolIsArmed(&connectTool)) {
                 // (sobre un punto de la selección, el clic es para la herramienta)
-                int index = SelectionToolOverHandle(&selection, &doc, L.canvas, &view)
-                          ? -1 : DocHitTest(&doc, world);
-                int id    = (index >= 0) ? doc.shapes[index].id : -1;
+                // Lo que hay bajo el ratón: etiqueta (está encima), símbolo o línea de una conexión
+                int id = -1;
+                if (!SelectionToolOverHandle(&selection, &doc, L.canvas, &view)) {
+                    int label = DocHitTestLabel(&doc, world);
+                    int index = (label < 0) ? DocHitTest(&doc, world) : -1;
+                    int conn  = (label < 0 && index < 0)
+                              ? DocHitTestConnection(&doc, world, CONN_DOUBLE_CLICK_HIT / view.zoom) : -1;
+                    if (label >= 0)      id = doc.conns[label].id;
+                    else if (index >= 0) id = doc.shapes[index].id;
+                    else if (conn >= 0)  id = doc.conns[conn].id;
+                }
                 if (id >= 0 && id == lastClickId && GetTime() - lastClickTime < 0.4) {
                     SelSetSingle(&selection, id);
                     clickConsumed = TextEditorBegin(&editor, &doc, id);
@@ -247,7 +258,7 @@ int main(void)
                      PlacementTypeName(&placement));
         else if (selection.count == 1 && DocFindConnectionById(&doc, selection.ids[0]) >= 0)
             snprintf(status, sizeof status,
-                     "Conexión  ·  Arrastra la línea para doblarla o sus extremos para moverlos  ·  Doble clic en un punto lo quita  ·  O: ortogonal  ·  Supr: borrar");
+                     "Conexión  ·  Doble clic o Enter: etiqueta  ·  Arrastra la línea para doblarla o sus extremos para moverlos  ·  Doble clic en un punto lo quita  ·  O: ortogonal");
         else if (selection.count == 1)
             snprintf(status, sizeof status, "1 elemento seleccionado  ·  Doble clic o Enter para escribir  ·  Supr para borrar");
         else if (selection.count > 1)

@@ -7,8 +7,33 @@
 
 static Shape *EditedShape(const TextEditor *e, const Document *doc)
 {
-    int index = DocFindById(doc, e->shapeId);
+    int index = DocFindById(doc, e->targetId);
     return (index >= 0) ? &doc->shapes[index] : NULL;
+}
+
+static Connection *EditedConnection(const TextEditor *e, const Document *doc)
+{
+    int index = DocFindConnectionById(doc, e->targetId);
+    return (index >= 0) ? &doc->conns[index] : NULL;
+}
+
+// Texto que se edita y su tamaño máximo en bytes (NULL si ya no existe)
+static char *EditedText(const TextEditor *e, const Document *doc, int *capacity)
+{
+    Shape *s = EditedShape(e, doc);
+    if (s != NULL) { *capacity = SHAPE_TEXT_MAX; return s->text; }
+    Connection *c = EditedConnection(e, doc);
+    if (c != NULL) { *capacity = CONN_LABEL_MAX; return c->label; }
+    return NULL;
+}
+
+// Reparto en líneas del texto que se edita, ya colocado en el lienzo
+static bool EditedLayout(const TextEditor *e, const Document *doc, TextLayout *layout)
+{
+    const Shape *s = EditedShape(e, doc);
+    if (s != NULL) { ShapeLayoutText(s, layout); return true; }
+    const Connection *c = EditedConnection(e, doc);
+    return c != NULL && DocConnectionLabelLayout(doc, c, layout);
 }
 
 // En UTF-8 una letra puede ocupar varios bytes: los de continuación son 10xxxxxx
@@ -42,10 +67,10 @@ static void EraseRange(char *text, int from, int to)
 }
 
 // Inserta 'bytes' en la posición del cursor (si cabe)
-static void InsertAtCaret(TextEditor *e, char *text, const char *bytes, int size)
+static void InsertAtCaret(TextEditor *e, char *text, int capacity, const char *bytes, int size)
 {
     int n = (int)strlen(text);
-    if (n + size >= SHAPE_TEXT_MAX) return;
+    if (n + size >= capacity) return;
     memmove(text + e->caret + size, text + e->caret, (size_t)(n - e->caret + 1));
     memcpy(text + e->caret, bytes, (size_t)size);
     e->caret += size;
@@ -72,16 +97,16 @@ static int CaretLine(const TextLayout *layout, int caret)
 }
 
 // Posición horizontal (lienzo) del cursor de texto dentro de su línea
-static float CaretX(const Shape *s, const TextLayout *layout, int caret)
+static float CaretX(const char *text, const TextLayout *layout, int caret)
 {
     // Se mide desde el inicio de la línea hasta el cursor; así también cuentan los
     // espacios escritos al final, que el reparto en líneas no incluye
     const TextLine *l = &layout->lines[CaretLine(layout, caret)];
-    return l->x + TextMeasureRange(s->text, l->start, caret - l->start, layout->fontSize, layout->bold);
+    return l->x + TextMeasureRange(text, l->start, caret - l->start, layout->fontSize, layout->bold);
 }
 
 // Posición del texto (en bytes) más cercana a la coordenada x dentro de la línea indicada
-static int CaretFromX(const Shape *s, const TextLayout *layout, int line, float x)
+static int CaretFromX(const char *text, const TextLayout *layout, int line, float x)
 {
     const TextLine *l    = &layout->lines[line];
     int             end  = l->start + l->length;
@@ -89,9 +114,9 @@ static int CaretFromX(const Shape *s, const TextLayout *layout, int line, float 
     float           bestDistance = AbsF(x - l->x);
 
     for (int pos = l->start; pos < end; ) {
-        pos = NextCharStart(s->text, pos);
+        pos = NextCharStart(text, pos);
         if (pos > end) pos = end;
-        float edge = l->x + TextMeasureRange(s->text, l->start, pos - l->start,
+        float edge = l->x + TextMeasureRange(text, l->start, pos - l->start,
                                              layout->fontSize, layout->bold);
         if (AbsF(x - edge) < bestDistance) {
             bestDistance = AbsF(x - edge);
@@ -111,22 +136,25 @@ static bool KeyPressedOrRepeat(int key)
 void TextEditorInit(TextEditor *e)
 {
     e->active      = false;
-    e->shapeId     = -1;
+    e->targetId    = -1;
     e->caret       = 0;
     e->selectAll   = false;
     e->original[0] = '\0';
 }
 
-bool TextEditorBegin(TextEditor *e, Document *doc, int shapeId)
+bool TextEditorBegin(TextEditor *e, Document *doc, int targetId)
 {
-    int index = DocFindById(doc, shapeId);
-    if (index < 0 || !ShapeHasEditableText(&doc->shapes[index])) return false;
+    int index = DocFindById(doc, targetId);
+    if (index >= 0 && !ShapeHasEditableText(&doc->shapes[index])) return false;
 
-    Shape *s = &doc->shapes[index];
-    memcpy(e->original, s->text, SHAPE_TEXT_MAX);
+    e->targetId = targetId;
+    int   capacity;
+    char *text = EditedText(e, doc, &capacity);
+    if (text == NULL) return false;
+
+    memcpy(e->original, text, (size_t)capacity);
     e->active    = true;
-    e->shapeId   = shapeId;
-    e->caret     = (int)strlen(s->text);
+    e->caret     = (int)strlen(text);
     e->selectAll = true;   // al empezar, escribir sustituye el texto por defecto
     return true;
 }
@@ -144,26 +172,28 @@ static void TrimText(char *text)
 
 void TextEditorCommit(TextEditor *e, Document *doc)
 {
-    Shape *s = EditedShape(e, doc);
-    if (s != NULL) TrimText(s->text);
+    int   capacity;
+    char *text = EditedText(e, doc, &capacity);
+    if (text != NULL) TrimText(text);
     e->active    = false;
     e->selectAll = false;
 }
 
 void TextEditorCancel(TextEditor *e, Document *doc)
 {
-    Shape *s = EditedShape(e, doc);
-    if (s != NULL) memcpy(s->text, e->original, SHAPE_TEXT_MAX);
+    int   capacity;
+    char *text = EditedText(e, doc, &capacity);
+    if (text != NULL) memcpy(text, e->original, (size_t)capacity);
     e->active    = false;
     e->selectAll = false;
 }
 
 void TextEditorUpdate(TextEditor *e, Document *doc)
 {
-    Shape *s = EditedShape(e, doc);
-    if (s == NULL) { e->active = false; return; }
+    int   capacity;
+    char *text = EditedText(e, doc, &capacity);
+    if (text == NULL) { e->active = false; return; }
 
-    char *text  = s->text;
     bool  ctrl  = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
     bool  shift = IsKeyDown(KEY_LEFT_SHIFT)   || IsKeyDown(KEY_RIGHT_SHIFT);
     bool  changed = false;
@@ -173,7 +203,7 @@ void TextEditorUpdate(TextEditor *e, Document *doc)
     if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
         if (!shift) { TextEditorCommit(e, doc); return; }
         ClearIfSelectedAll(e, text);
-        InsertAtCaret(e, text, "\n", 1);
+        InsertAtCaret(e, text, capacity, "\n", 1);
         changed = true;
     }
 
@@ -209,11 +239,12 @@ void TextEditorUpdate(TextEditor *e, Document *doc)
     if (KeyPressedOrRepeat(KEY_UP) || KeyPressedOrRepeat(KEY_DOWN)) {   // línea anterior / siguiente
         e->selectAll = false;
         TextLayout layout;
-        ShapeLayoutText(s, &layout);
-        int line   = CaretLine(&layout, e->caret);
-        int target = line + (IsKeyPressed(KEY_DOWN) || IsKeyPressedRepeat(KEY_DOWN) ? 1 : -1);
-        if (target >= 0 && target < layout.count)
-            e->caret = CaretFromX(s, &layout, target, CaretX(s, &layout, e->caret));
+        if (EditedLayout(e, doc, &layout)) {
+            int line   = CaretLine(&layout, e->caret);
+            int target = line + (IsKeyPressed(KEY_DOWN) || IsKeyPressedRepeat(KEY_DOWN) ? 1 : -1);
+            if (target >= 0 && target < layout.count)
+                e->caret = CaretFromX(text, &layout, target, CaretX(text, &layout, e->caret));
+        }
     }
     if (IsKeyPressed(KEY_HOME)) {   // inicio de la línea actual
         if (e->selectAll) { e->caret = 0; e->selectAll = false; }
@@ -230,53 +261,57 @@ void TextEditorUpdate(TextEditor *e, Document *doc)
         int size = 0;
         const char *bytes = CodepointToUTF8(cp, &size);
         ClearIfSelectedAll(e, text);
-        InsertAtCaret(e, text, bytes, size);
+        InsertAtCaret(e, text, capacity, bytes, size);
         changed = true;
     }
 
-    // Si el texto ya no cabe, el símbolo crece
-    if (changed) ShapeGrowToFitText(s, PageGetSize(doc->page));
+    // Si el texto ya no cabe, el símbolo crece (las etiquetas no tienen límite de ancho)
+    Shape *s = EditedShape(e, doc);
+    if (changed && s != NULL) ShapeGrowToFitText(s, PageGetSize(doc->page));
 }
 
 void TextEditorClickAt(TextEditor *e, const Document *doc, Vector2 world)
 {
-    const Shape *s = EditedShape(e, doc);
-    if (s == NULL) return;
-
-    TextLayout layout;
-    ShapeLayoutText(s, &layout);
-    if (layout.count == 0) return;
+    int         capacity;
+    const char *text = EditedText(e, doc, &capacity);
+    TextLayout  layout;
+    if (text == NULL || !EditedLayout(e, doc, &layout) || layout.count == 0) return;
 
     // Línea pulsada (si se pulsa por encima o por debajo del texto, la primera o la última)
     int line = (int)((world.y - layout.lines[0].y) / layout.lineHeight);
     if (line < 0)             line = 0;
     if (line >= layout.count) line = layout.count - 1;
 
-    e->caret     = CaretFromX(s, &layout, line, world.x);
+    e->caret     = CaretFromX(text, &layout, line, world.x);
     e->selectAll = false;
 }
 
 bool TextEditorIsOverShape(const TextEditor *e, const Document *doc, Vector2 world)
 {
     const Shape *s = EditedShape(e, doc);
-    return s != NULL && ShapeHitTest(s, world);
+    if (s != NULL) return ShapeHitTest(s, world);
+    const Connection *c = EditedConnection(e, doc);
+    return c != NULL && CheckCollisionPointRec(world, DocConnectionLabelBounds(doc, c));
 }
 
 void TextEditorDraw(const TextEditor *e, const Document *doc, Rectangle canvas,
                     const CanvasView *view)
 {
     if (!e->active) return;
-    const Shape *s = EditedShape(e, doc);
-    if (s == NULL) return;
-
-    TextLayout layout;
-    ShapeLayoutText(s, &layout);
+    int         capacity;
+    const char *text = EditedText(e, doc, &capacity);
+    TextLayout  layout;
+    if (text == NULL || !EditedLayout(e, doc, &layout) || layout.count == 0) return;
     float px = 1.0f / view->zoom;
 
     BeginScissorMode((int)canvas.x, (int)canvas.y, (int)canvas.width, (int)canvas.height);
     BeginMode2D(CanvasViewCamera(view, canvas));
 
-    if (e->selectAll && s->text[0] != '\0') {
+    // Etiqueta: un recuadro suave indica dónde se está escribiendo
+    const Connection *c = EditedConnection(e, doc);
+    if (c != NULL) DrawRectangleLinesEx(DocConnectionLabelBounds(doc, c), px, Fade(COL_ACCENT, 0.6f));
+
+    if (e->selectAll && text[0] != '\0') {
         // Todo seleccionado: fondo azul suave detrás de cada línea
         for (int i = 0; i < layout.count; i++) {
             const TextLine *l = &layout.lines[i];
@@ -286,7 +321,7 @@ void TextEditorDraw(const TextEditor *e, const Document *doc, Rectangle canvas,
     } else if (((int)(GetTime() * 2.0)) % 2 == 0) {
         // Cursor de texto parpadeante
         const TextLine *l = &layout.lines[CaretLine(&layout, e->caret)];
-        float           x = CaretX(s, &layout, e->caret);
+        float           x = CaretX(text, &layout, e->caret);
         DrawLineEx((Vector2){ x, l->y }, (Vector2){ x, l->y + layout.fontSize * 1.1f },
                    1.5f * px, COL_TEXT);
     }

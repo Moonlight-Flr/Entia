@@ -43,4 +43,7 @@ void     CanvasDrawConnection(const Document *doc, const Connection *c, float li
 // Dibuja la hoja y todos los símbolos del documento dentro del área
 void     CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc);
 
+// Dibuja la etiqueta de una conexión (si tiene texto)
+void CanvasDrawLabel(const Document *doc, const Connection *c, Color color);
+
 #endif

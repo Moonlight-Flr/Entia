@@ -79,6 +79,23 @@ void   DocConnectionClearAnchor(Connection *c, int end);
 // se alinea con él (el tramo queda perfectamente horizontal o vertical)
 void   DocConnectionSnapBend(const Document *doc, Connection *c, int index, float snap);
 
+// ---------- Etiquetas de las conexiones ----------
+
+// Reparte la etiqueta en líneas y las coloca en su sitio (centradas en la posición de la
+// etiqueta). Con etiqueta vacía queda una línea vacía (sirve para el cursor al escribir).
+// Devuelve false si falta alguno de los símbolos
+bool   DocConnectionLabelLayout(const Document *doc, const Connection *c, TextLayout *out);
+
+// Caja que ocupa la etiqueta (un poco más amplia que el texto). Si la etiqueta está vacía,
+// una caja pequeña en su posición (para poder pulsar al escribir)
+Rectangle DocConnectionLabelBounds(const Document *doc, const Connection *c);
+
+// Conexión cuya etiqueta (con texto) está bajo el punto, o -1
+int    DocHitTestLabel(const Document *doc, Vector2 point);
+
+// Coloca el centro de la etiqueta en 'center' (queda unida al punto más cercano de la línea)
+void   DocConnectionMoveLabel(const Document *doc, Connection *c, Vector2 center);
+
 // Conexión de más arriba a menos de 'tolerance' del punto, o -1 si no hay ninguna
 int    DocHitTestConnection(const Document *doc, Vector2 point, float tolerance);
 
