@@ -40,7 +40,7 @@ static void DrawFitIcon(Rectangle r, Color color)
 // Porcentaje en modo edición: caja blanca, texto seleccionado o cursor parpadeante
 static void DrawZoomInput(Rectangle r, const TextInput *in, int fontSize)
 {
-    UiDrawPanel(r, COL_PAGE, COL_ACCENT, 4.0f);
+    UiDrawPanel(r, COL_FIELD, COL_ACCENT, 4.0f);
 
     float tw = MeasureUiText(in->buffer, fontSize);
     float pw = MeasureUiText("%", fontSize);
@@ -114,10 +114,6 @@ void UiDrawTopBar(Rectangle menu, Rectangle ribbon, int activeTab)
             DrawUiText(MENU_TABS[i], x, textY, MENU_FONT, COL_TEXT);
         }
     }
-
-    if (activeTab == 2)
-        DrawUiText("(esta pestaña aún está vacía: llegará en próximos pasos)",
-                   ribbon.x + 14, ribbon.y + ribbon.height / 2 - 8, 14, COL_TEXT_MUTED);
 }
 
 void UiDrawLeftPanel(Rectangle r)
@@ -193,7 +189,8 @@ void UiDrawToast(Rectangle canvas, const char *text, float alpha)
     float w  = tw + 48.0f, h = 36.0f;
     Rectangle box = { canvas.x + (canvas.width - w) / 2, canvas.y + canvas.height - h - 18.0f, w, h };
 
-    UiDrawPanel(box, Fade((Color){ 40, 44, 52, 255 }, 0.92f * alpha), BLANK, 10.0f);
+    // (el borde fino apenas se ve en claro, y separa el aviso del fondo en modo oscuro)
+    UiDrawPanel(box, Fade((Color){ 40, 44, 52, 255 }, 0.92f * alpha), Fade(COL_PANEL_BORDER, alpha), 10.0f);
 
     // Marca de "hecho" (✓) dibujada con dos trazos, en verde
     Color   ok = Fade((Color){ 90, 200, 120, 255 }, alpha);

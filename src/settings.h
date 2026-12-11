@@ -10,12 +10,23 @@ typedef struct {
     bool magnet;       // imán: guías de alineación y ángulos rectos (tecla I)
     bool grid;         // rejilla visible, y los centros se ajustan a ella (tecla G)
     bool shrinkText;   // al encoger un símbolo, la letra se reduce (hasta el mínimo)
+    bool closedArrow;  // punta de flecha cerrada (triángulo relleno) en vez de abierta
+    bool darkMode;     // interfaz oscura (la hoja sigue siendo blanca)
+    int  panelWidth;   // ancho del panel de símbolos (se cambia arrastrando su borde)
 } Settings;
 
 #define GRID_STEP_MM 5.0f   // separación de la rejilla (milímetros)
 
 // Preferencias actuales (se pueden leer y cambiar desde cualquier módulo)
 Settings *SettingsGet(void);
+
+// Archivo de configuración "entia.cfg" (texto, clave=valor), en la carpeta de datos de Entia.
+// Si no existe o falta algo, se usan los valores por defecto
+void      SettingsLoad(void);
+bool      SettingsSave(void);
+
+// ¿Han cambiado desde la última vez que se cargaron o guardaron?
+bool      SettingsChanged(void);
 
 // ¿Se mantiene pulsado Alt? (anula el imán y la rejilla mientras se arrastra)
 bool      SettingsSnapOverride(void);

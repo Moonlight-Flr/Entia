@@ -38,6 +38,13 @@ y de los apartados de los menús.
 | Ctrl + 0 | Ajustar la hoja a la ventana |
 | Doble clic en el % del zoom | Escribir el zoom a mano |
 
+## Panel de símbolos
+
+| Atajo | Acción |
+|---|---|
+| Arrastrar el borde derecho del panel | Cambiar su ancho (de 180 a 420 píxeles; se recuerda) |
+| Doble clic en ese borde | Volver al ancho de siempre (250) |
+
 ## Selección
 
 | Atajo | Acción |

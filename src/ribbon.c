@@ -24,7 +24,6 @@
 #define REPEAT_EVERY   0.07     // segundos entre repeticiones
 #define RB_PI         3.14159265f
 
-#define COL_DISABLED  (Color){ 175, 180, 188, 255 }
 
 // ---------- Definición de los botones ----------
 
@@ -75,6 +74,13 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_PNG_HD]       = { KIND_SMALL, false, "PNG HD",      "Exportar imagen PNG de 1280 píxeles de ancho" },
     [RB_PNG_FULLHD]   = { KIND_SMALL, false, "PNG Full HD", "Exportar imagen PNG de 1920 píxeles de ancho" },
     [RB_PNG_2K]       = { KIND_SMALL, false, "PNG 2K",      "Exportar imagen PNG de 2560 píxeles de ancho" },
+    [RB_PAGE_A5]      = { KIND_BIG,   true,  "A5",      "Hoja A5 horizontal (210 × 148 mm)" },
+    [RB_PAGE_A4]      = { KIND_BIG,   true,  "A4",      "Hoja A4 horizontal (297 × 210 mm)" },
+    [RB_PAGE_A3]      = { KIND_BIG,   true,  "A3",      "Hoja A3 horizontal (420 × 297 mm)" },
+    [RB_ARROW_OPEN]   = { KIND_BIG,   true,  "Abierta", "Punta de flecha abierta (dos trazos), en todo el diagrama" },
+    [RB_ARROW_CLOSED] = { KIND_BIG,   true,  "Cerrada", "Punta de flecha cerrada (triángulo relleno), en todo el diagrama" },
+    [RB_THEME_LIGHT]  = { KIND_BIG,   true,  "Claro",   "Interfaz clara" },
+    [RB_THEME_DARK]   = { KIND_BIG,   true,  "Oscuro",  "Interfaz oscura (la hoja sigue siendo blanca, como al exportar)" },
 };
 
 // ¿Está disponible el botón? ¿Está marcado?
@@ -118,6 +124,13 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_PNG_HD:
         case RB_PNG_FULLHD:
         case RB_PNG_2K:       *enabled = true; break;
+        case RB_PAGE_A5:      *enabled = true; *active = (st->page == PAGE_A5); break;
+        case RB_PAGE_A4:      *enabled = true; *active = (st->page == PAGE_A4); break;
+        case RB_PAGE_A3:      *enabled = true; *active = (st->page == PAGE_A3); break;
+        case RB_ARROW_OPEN:   *enabled = true; *active = !st->closedArrow; break;
+        case RB_ARROW_CLOSED: *enabled = true; *active = st->closedArrow;  break;
+        case RB_THEME_LIGHT:  *enabled = true; *active = !st->dark; break;
+        case RB_THEME_DARK:   *enabled = true; *active = st->dark;  break;
         default:              *enabled = false; break;
     }
 }
@@ -220,7 +233,21 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
         SmallColumn(&c, (RibbonItem[]){ RB_PNG_HD, RB_PNG_FULLHD, RB_PNG_2K }, 3);
         return;
     }
-    if (tab != RIBBON_TAB_HOME) return;   // Opciones: aún vacía
+    if (tab == RIBBON_TAB_OPTIONS) {
+        Big(&c, RB_PAGE_A5);
+        Big(&c, RB_PAGE_A4);
+        Big(&c, RB_PAGE_A3);
+        Separator(&c);
+        Big(&c, RB_ARROW_OPEN);
+        Big(&c, RB_ARROW_CLOSED);
+        Separator(&c);
+        Big(&c, RB_THEME_LIGHT);
+        Big(&c, RB_THEME_DARK);
+        Separator(&c);
+        SmallColumn(&c, (RibbonItem[]){ RB_GRID, RB_MAGNET, RB_SHRINK }, 3);
+        return;
+    }
+    if (tab != RIBBON_TAB_HOME) return;
 
     Big(&c, RB_UNDO);
     Big(&c, RB_REDO);
@@ -540,6 +567,64 @@ static void UnderlineIcon(Rectangle b, bool dashed, Color col)
     else        DrawLineEx(a, e, 1.2f, col);
 }
 
+// Hoja horizontal con el tamaño relativo de A5, A4 o A3 (cada una es √2 veces la anterior)
+static void PageIcon(Rectangle b, PageSize page, Color col)
+{
+    float w = (page == PAGE_A3) ? 22.0f : (page == PAGE_A4) ? 15.6f : 11.0f;
+    float h = w / 1.41421356f;
+    Rectangle r = { b.x + (b.width - w) / 2, b.y + b.height - h - 1.0f, w, h };   // apoyadas abajo
+    DrawRectangleLinesEx(r, 1.3f, col);
+}
+
+// Línea con la punta abierta (dos trazos) o cerrada (triángulo relleno)
+static void ArrowHeadIcon(Rectangle b, bool closed, Color col)
+{
+    float   y   = b.y + b.height / 2;
+    Vector2 tip = { b.x + b.width - 1.0f, y };
+    Vector2 v[3] = { { tip.x - 8.0f, y - 5.0f }, tip, { tip.x - 8.0f, y + 5.0f } };
+    DrawLineEx((Vector2){ b.x + 1.0f, y }, (Vector2){ closed ? tip.x - 7.0f : tip.x, y }, 1.4f, col);
+    if (closed) {
+        GfxFillPolygon(v, 3, col);
+        GfxStrokePolygon(v, 3, 1.2f, col);
+    } else {
+        GfxPolyline(v, 3, 1.4f, col);
+    }
+}
+
+static void SunIcon(Rectangle b, Color col)
+{
+    Vector2 c = { b.x + b.width / 2, b.y + b.height / 2 };
+    DrawCircleLinesV(c, 4.5f, col);
+    DrawCircleLinesV(c, 4.0f, col);
+    for (int i = 0; i < 8; i++) {
+        float a = RB_PI * (float)i / 4.0f;
+        DrawLineEx((Vector2){ c.x + cosf(a) * 7.0f, c.y + sinf(a) * 7.0f },
+                   (Vector2){ c.x + cosf(a) * 10.0f, c.y + sinf(a) * 10.0f }, 1.4f, col);
+    }
+}
+
+// Luna creciente: borde de un círculo menos otro igual desplazado (contorno cerrado)
+static void MoonIcon(Rectangle b, Color col)
+{
+    Vector2 c = { b.x + b.width / 2 - 1.0f, b.y + b.height / 2 };
+    const float R = 9.0f, d = 7.0f;               // radio y desplazamiento del círculo que "muerde"
+    float  half = acosf(d / (2.0f * R));          // ángulo de los cuernos
+    float  tilt = -RB_PI / 6.0f;                  // la abertura mira arriba a la derecha
+    Vector2 p[34];
+    int n = 0;
+    for (int i = 0; i <= 16; i++) {               // arco de fuera (por la izquierda)
+        float a = half + (2.0f * RB_PI - 2.0f * half) * (float)i / 16.0f + tilt;
+        p[n++] = (Vector2){ c.x + cosf(a) * R, c.y + sinf(a) * R };
+    }
+    Vector2 o = { c.x + cosf(tilt) * d, c.y + sinf(tilt) * d };   // centro del que muerde
+    float inner = RB_PI - half;                   // su arco de dentro, de vuelta
+    for (int i = 1; i < 16; i++) {
+        float a = RB_PI + inner - 2.0f * inner * (float)i / 16.0f + tilt;
+        p[n++] = (Vector2){ o.x + cosf(a) * R, o.y + sinf(a) * R };
+    }
+    GfxStrokePolygon(p, n, 1.4f, col);
+}
+
 static void DrawIcon(RibbonItem id, Rectangle box, Color col)
 {
     switch (id) {
@@ -570,6 +655,13 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_PNG_2K:    PictureIcon(box, col); break;
         case RB_MAGNET:    MagnetIcon(box, col); break;
         case RB_SHRINK:    ShrinkTextIcon(box, col); break;
+        case RB_PAGE_A5:   PageIcon(box, PAGE_A5, col); break;
+        case RB_PAGE_A4:   PageIcon(box, PAGE_A4, col); break;
+        case RB_PAGE_A3:   PageIcon(box, PAGE_A3, col); break;
+        case RB_ARROW_OPEN:   ArrowHeadIcon(box, false, col); break;
+        case RB_ARROW_CLOSED: ArrowHeadIcon(box, true, col);  break;
+        case RB_THEME_LIGHT:  SunIcon(box, col);  break;
+        case RB_THEME_DARK:   MoonIcon(box, col); break;
         default: break;
     }
 }
@@ -608,7 +700,7 @@ static void DrawField(const Ribbon *r, RibbonItem id, const RibbonState *st, boo
 
     if (r->input.active && r->editing == id) {
         const TextInput *in = &r->input;
-        DrawRectangleRounded(f, 0.2f, 6, COL_PAGE);
+        DrawRectangleRounded(f, 0.2f, 6, COL_FIELD);
         DrawRectangleRoundedLinesEx(f, 0.2f, 6, 1.0f, COL_ACCENT);
         float tw = MeasureUiText(in->buffer, fs);
         float tx = f.x + (f.width - tw) / 2, ty = f.y + (f.height - fs) / 2;
@@ -623,7 +715,7 @@ static void DrawField(const Ribbon *r, RibbonItem id, const RibbonState *st, boo
         return;
     }
 
-    DrawRectangleRounded(f, 0.2f, 6, enabled ? COL_PAGE : COL_PANEL);
+    DrawRectangleRounded(f, 0.2f, 6, enabled ? COL_FIELD : COL_PANEL);
     DrawRectangleRoundedLinesEx(f, 0.2f, 6, 1.0f, COL_PANEL_BORDER);
     if (enabled) {   // valores distintos: el campo se queda vacío
         char text[16];
@@ -689,5 +781,6 @@ void RibbonDrawTooltip(const Ribbon *r)
 
     Rectangle box = { x, y, w, h };
     DrawRectangleRounded(box, 0.3f, 6, (Color){ 50, 52, 58, 240 });
+    DrawRectangleRoundedLinesEx(box, 0.3f, 6, 1.0f, COL_PANEL_BORDER);   // se distingue también en oscuro
     DrawUiText(text, x + 8, y + 6, TOOLTIP_FONT, (Color){ 245, 245, 248, 255 });
 }

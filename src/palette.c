@@ -1,3 +1,5 @@
+#include <stdio.h>
+#include <string.h>
 #include "palette.h"
 #include "theme.h"
 #include "fonts.h"
@@ -105,6 +107,28 @@ static Rectangle IconBox(Rectangle row, Vector2 size)
     return (Rectangle){ cx - w / 2, cy - h / 2, w, h };
 }
 
+// Nombre del símbolo: si el panel es estrecho, se usa una letra algo menor y, si aun así no
+// cabe, se corta con "..."
+static void DrawFittedName(const char *name, float x, Rectangle row, Color col)
+{
+    float room = row.x + row.width - 6.0f - x;
+    int   fs   = 14;
+    while (fs > 12 && MeasureUiText(name, fs) > room) fs--;
+    if (MeasureUiText(name, fs) <= room) {
+        DrawUiText(name, x, row.y + (row.height - fs) / 2, fs, col);
+        return;
+    }
+    char cut[64];
+    int  len = (int)strlen(name);
+    if (len > (int)sizeof cut - 4) len = (int)sizeof cut - 4;
+    for (; len > 0; len--) {
+        while (len > 0 && (name[len] & 0xC0) == 0x80) len--;   // no partir una letra con tilde
+        snprintf(cut, sizeof cut, "%.*s...", len, name);
+        if (MeasureUiText(cut, fs) <= room) break;
+    }
+    DrawUiText(cut, x, row.y + (row.height - fs) / 2, fs, col);
+}
+
 void PaletteDraw(Rectangle panel, int activeIndex)
 {
     Vector2   mouse   = GetMousePosition();
@@ -128,15 +152,15 @@ void PaletteDraw(Rectangle panel, int activeIndex)
         if (ITEMS[i].isShape) {
             ShapeType t = ITEMS[i].shape;
             ShapeDrawGeometry(t, IconBox(row, ShapeDefaultSize(t)), 0.0f, 1.2f,
-                              COL_SHAPE_FILL, COL_SHAPE_STROKE);
+                              COL_ICON_FILL, COL_ICON_STROKE);
             name = ShapeTypeName(t);
         } else {
             Rectangle icon = { row.x + 8, row.y + row.height / 2 - ICON_H / 2, ICON_W, ICON_H };
-            ConnKindDrawIcon(ITEMS[i].conn, icon, COL_SHAPE_STROKE);
+            ConnKindDrawIcon(ITEMS[i].conn, icon, COL_ICON_STROKE);
             name = ConnKindName(ITEMS[i].conn);
         }
 
-        DrawUiText(name, row.x + 8 + ICON_W + 12, row.y + (row.height - 14) / 2, 14, COL_TEXT);
+        DrawFittedName(name, row.x + 8 + ICON_W + 12, row, COL_TEXT);
     }
 
     EndScissorMode();

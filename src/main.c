@@ -29,6 +29,8 @@
 #define NOTICE_SECONDS        5.0    // tiempo que se ve el aviso tras guardar o exportar
 #define NOTICE_FADE           0.35   // segundos que tarda en aparecer y en desvanecerse
 #define CONN_DOUBLE_CLICK_HIT 6.0f   // distancia para hacer doble clic sobre una línea (píxeles)
+#define PANEL_EDGE_INSIDE     3.0f   // zona para arrastrar el borde del panel: un poco por dentro...
+                                     // ...y todo el hueco hasta el lienzo (UI_GAP)
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
 static void SetCursorIfChanged(int cursor)
@@ -55,6 +57,9 @@ static RibbonState MakeRibbonState(const History *history, Tool tool, const Sele
     st.grid         = SettingsGet()->grid;
     st.magnet       = SettingsGet()->magnet;
     st.shrinkText   = SettingsGet()->shrinkText;
+    st.closedArrow  = SettingsGet()->closedArrow;
+    st.dark         = SettingsGet()->darkMode;
+    st.page         = doc->page;
     SelGetInfo(sel, doc, &st.info);
     return st;
 }
@@ -121,6 +126,14 @@ static void UpdateWindowTitle(const char *name, bool dirty)
     }
 }
 
+// ¿Está el ratón sobre el borde derecho del panel de símbolos (para cambiar su ancho)?
+static bool OverPanelEdge(Rectangle panel, Vector2 mouse)
+{
+    float edge = panel.x + panel.width;
+    return mouse.x >= edge - PANEL_EDGE_INSIDE && mouse.x < edge + UI_GAP &&
+           mouse.y >= panel.y && mouse.y <= panel.y + panel.height;
+}
+
 int main(void)
 {
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
@@ -130,8 +143,9 @@ int main(void)
     SetExitKey(KEY_NULL);   // Esc no cierra la app
     FontsLoad();
     ScrollInit();
+    SettingsLoad();   // preferencias guardadas (entia.cfg): imán, rejilla, modo oscuro...
 
-    int        panelW    = UI_PANEL_W;   // más adelante se podrá cambiar desde Opciones
+    Settings  *prefs     = SettingsGet();
     int        activeTab = 1;            // 0 = Archivo, 1 = Inicio, 2 = Opciones
     Tool       tool      = TOOL_SELECT;
     CanvasView view      = { 0 };
@@ -189,13 +203,19 @@ int main(void)
         }
     }
 
+    // Arrastre del borde del panel de símbolos
+    bool   resizingPanel  = false;
+    float  panelGrabDelta = 0.0f;   // distancia entre el ratón y el borde al empezar
+    double lastEdgeClick  = -1.0;   // doble clic en el borde: ancho por defecto
+
     // Aviso temporal en la barra de estado (por ejemplo, "Exportado: ...")
     char   notice[300] = "";
     double noticeUntil = 0.0;
 
     // Al arrancar, la hoja entera se ajusta al espacio disponible
-    Layout L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), panelW);
+    Layout L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
     CanvasViewFit(&view, L.canvas, PageGetSize(doc.page));
+    PageSize shownPage = doc.page;   // si la hoja cambia (Opciones, deshacer...), se reajusta la vista
 
     for (;;)
     {
@@ -207,7 +227,7 @@ int main(void)
         }
 
         // ===== 1) Calcular zonas =====
-        L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), panelW);
+        L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
         Vector2      pageSize = PageGetSize(doc.page);
         Vector2      mouse    = GetMousePosition();
         bool         ctrl     = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
@@ -259,8 +279,7 @@ int main(void)
         // O: modo ortogonal (solo tramos horizontales y verticales) en las conexiones seleccionadas
         if (!typing && !ctrl && IsKeyPressed(KEY_O)) SelToggleOrthogonal(&selection, &doc);
 
-        // I: activar o desactivar el imán (guías de alineación y ángulos rectos).
-        // Más adelante este interruptor irá en la pestaña Opciones
+        // I: activar o desactivar el imán (guías de alineación y ángulos rectos)
         if (!typing && !ctrl && IsKeyPressed(KEY_I)) SettingsGet()->magnet = !SettingsGet()->magnet;
 
         // G: mostrar u ocultar la rejilla (con ella, los centros se ajustan a sus puntos)
@@ -296,7 +315,32 @@ int main(void)
             if (tab >= 0) activeTab = tab;
         }
 
-        // Botones de la pestaña Inicio
+        // Borde derecho del panel de símbolos: arrastrarlo cambia su ancho (doble clic: el de siempre)
+        if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && OverPanelEdge(L.leftPanel, mouse)) {
+            if (GetTime() - lastEdgeClick < 0.4) {
+                prefs->panelWidth = UI_PANEL_W;
+                lastEdgeClick = -1.0;
+            } else {
+                resizingPanel  = true;
+                panelGrabDelta = mouse.x - (L.leftPanel.x + L.leftPanel.width);
+                lastEdgeClick  = GetTime();
+            }
+        }
+        if (resizingPanel) {
+            if (IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+                int w = (int)(mouse.x - panelGrabDelta - L.leftPanel.x + 0.5f);
+                prefs->panelWidth = (w < UI_PANEL_MIN_W) ? UI_PANEL_MIN_W : (w > UI_PANEL_MAX_W) ? UI_PANEL_MAX_W : w;
+            } else {
+                resizingPanel = false;
+            }
+        }
+        if (prefs->panelWidth != (int)L.leftPanel.width) {   // las zonas cambian en este mismo fotograma
+            L          = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
+            overCanvas = CheckCollisionPointRec(mouse, L.canvas);
+            world      = GetScreenToWorld2D(mouse, CanvasViewCamera(&view, L.canvas));
+        }
+
+        // Botones de la pestaña activa
         RibbonState ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard);
 
         {
@@ -335,6 +379,20 @@ int main(void)
                 case RB_GRID:       SettingsGet()->grid       = !SettingsGet()->grid;       break;
                 case RB_MAGNET:     SettingsGet()->magnet     = !SettingsGet()->magnet;     break;
                 case RB_SHRINK:     SettingsGet()->shrinkText = !SettingsGet()->shrinkText; break;
+                case RB_PAGE_A5:
+                case RB_PAGE_A4:
+                case RB_PAGE_A3: {   // se puede deshacer; lo que quedaría fuera se mete en la hoja
+                    PageSize page = (act.item == RB_PAGE_A5) ? PAGE_A5 : (act.item == RB_PAGE_A4) ? PAGE_A4 : PAGE_A3;
+                    if (page != doc.page) DocSetPage(&doc, page);
+                    break;
+                }
+                case RB_ARROW_OPEN:   prefs->closedArrow = false; break;
+                case RB_ARROW_CLOSED: prefs->closedArrow = true;  break;
+                case RB_THEME_LIGHT:
+                case RB_THEME_DARK:
+                    prefs->darkMode = (act.item == RB_THEME_DARK);
+                    ThemeSetDark(prefs->darkMode);
+                    break;
                 default: break;
             }
         }
@@ -381,6 +439,13 @@ int main(void)
                 default: break;
             }
             pageSize = PageGetSize(doc.page);
+        }
+
+        // La hoja ha cambiado de tamaño (Opciones, deshacer, abrir...): se ve entera otra vez
+        if (doc.page != shownPage) {
+            shownPage = doc.page;
+            pageSize  = PageGetSize(doc.page);
+            CanvasViewFit(&view, L.canvas, pageSize);
         }
 
         // Ctrl+0: ajustar la hoja a la ventana
@@ -478,12 +543,17 @@ int main(void)
         if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !editor.active)
             HistoryTrack(&history, &doc);
 
+        // Preferencias: se guardan en entia.cfg en cuanto cambian (al soltar el ratón, no a cada paso)
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && SettingsChanged()) SettingsSave();
+
         // Copia de recuperación tras cada cambio (o se borra si ya está todo guardado)
         RecoveryUpdate(&recovery, &doc, &history, &file);
 
         // Cursor del ratón según lo que se esté haciendo
         int cursor = MOUSE_CURSOR_DEFAULT;
-        if (view.panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
+        if (resizingPanel || (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && OverPanelEdge(L.leftPanel, mouse)))
+            cursor = MOUSE_CURSOR_RESIZE_EW;
+        else if (view.panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
         else if (PlacementIsActive(&placement) && overCanvas)  cursor = MOUSE_CURSOR_CROSSHAIR;
         else if (ConnectToolIsArmed(&connectTool) && overCanvas) cursor = MOUSE_CURSOR_CROSSHAIR;
         else if (editor.active && overCanvas && TextEditorIsOverShape(&editor, &doc, world))
@@ -564,6 +634,7 @@ int main(void)
         EndDrawing();
     }
 
+    if (SettingsChanged()) SettingsSave();
     RecoveryShutdown(&recovery);   // cierre normal: la copia ya no hace falta
     ClipboardFree(&clipboard);
     HistoryFree(&history);

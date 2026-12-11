@@ -14,6 +14,31 @@ void DocInit(Document *doc, PageSize page)
     doc->nextId = 1;
 }
 
+void DocSetPage(Document *doc, PageSize page)
+{
+    doc->page = page;
+    Vector2 size = PageGetSize(page);
+
+    for (int i = 0; i < doc->count; i++) {
+        Shape    *s = &doc->shapes[i];
+        Rectangle v = ShapeVisualBounds(s);
+        float dx = 0.0f, dy = 0.0f;
+        if (v.x + v.width  > size.x) dx = size.x - (v.x + v.width);
+        if (v.y + v.height > size.y) dy = size.y - (v.y + v.height);
+        if (v.x + dx < 0.0f) dx = -v.x;   // (si fuera más grande que la hoja, queda pegado arriba a la izquierda)
+        if (v.y + dy < 0.0f) dy = -v.y;
+        s->bounds.x += dx;
+        s->bounds.y += dy;
+    }
+    for (int i = 0; i < doc->connCount; i++) {
+        Connection *c = &doc->conns[i];
+        for (int k = 0; k < c->pointCount; k++) {
+            if (c->points[k].x > size.x) c->points[k].x = size.x;
+            if (c->points[k].y > size.y) c->points[k].y = size.y;
+        }
+    }
+}
+
 void DocFree(Document *doc)
 {
     free(doc->shapes);

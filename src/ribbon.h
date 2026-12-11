@@ -6,8 +6,9 @@
 #include "canvas.h"
 #include "selection.h"
 #include "textinput.h"
+#include "page.h"
 
-// Botones de las pestañas Archivo e Inicio
+// Botones de las pestañas Archivo, Inicio y Opciones
 typedef enum {
     RB_NONE = -1,
     RB_UNDO, RB_REDO,                         // Historial
@@ -21,6 +22,9 @@ typedef enum {
     RB_GRID, RB_MAGNET, RB_SHRINK,            // Preferencias de edición
     RB_NEW, RB_OPEN, RB_SAVE, RB_SAVE_AS,     // Pestaña Archivo
     RB_EXPORT_PDF, RB_PNG_HD, RB_PNG_FULLHD, RB_PNG_2K,
+    RB_PAGE_A5, RB_PAGE_A4, RB_PAGE_A3,       // Pestaña Opciones: hoja
+    RB_ARROW_OPEN, RB_ARROW_CLOSED,           // punta de flecha
+    RB_THEME_LIGHT, RB_THEME_DARK,            // aspecto de la interfaz
     RB_COUNT
 } RibbonItem;
 
@@ -37,6 +41,9 @@ typedef struct {
     bool    grid;          // preferencias de edición activas
     bool    magnet;
     bool    shrinkText;
+    PageSize page;         // hoja del diagrama
+    bool    closedArrow;   // punta de flecha cerrada
+    bool    dark;          // modo oscuro
 } RibbonState;
 
 // Botón pulsado en este fotograma (item = RB_NONE si ninguno).

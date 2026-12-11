@@ -117,3 +117,22 @@ porque pueden sorprender al usuario, aunque no son fallos.
 ## Guardado seguro
 - Al guardar, Entia escribe primero un archivo temporal y después lo cambia por el
   definitivo. Si el ordenador se apaga a mitad, el archivo anterior queda intacto.
+
+## Pestaña Opciones
+- **Hoja A5 / A4 / A3** (siempre en horizontal). Es parte del diagrama: se guarda en el
+  `.entia` y se puede deshacer. Al pasar a una hoja más pequeña, los símbolos conservan su
+  tamaño; los que quedarían fuera se meten dentro, lo más cerca posible de donde estaban (los
+  que ya cabían no se mueven). La vista se ajusta a la hoja nueva.
+- **Flecha abierta o cerrada**: cómo se dibuja la punta de todas las flechas (abierta: dos
+  trazos, como en Silberschatz; cerrada: triángulo relleno). Es una preferencia de Entia, no
+  del archivo: se aplica a todos los diagramas, también al exportar.
+- **Claro / Oscuro**: aspecto de la interfaz. La hoja sigue siendo blanca y el diagrama no
+  cambia, para que se vea igual que al exportar o imprimir.
+- **Rejilla, Imán y Reducir letra**: los mismos interruptores que en Inicio.
+
+## Preferencias (entia.cfg)
+- Imán, rejilla, reducir letra, flecha, modo oscuro y ancho del panel se recuerdan entre
+  sesiones en `entia.cfg`, junto al programa (o, si ahí no se puede escribir, en la carpeta de
+  datos del usuario). Se guardan en cuanto cambian.
+- Es texto (`clave = valor`) y se puede editar a mano. Si se borra o tiene algo mal, Entia usa
+  los valores por defecto para lo que falte.

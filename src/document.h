@@ -21,6 +21,10 @@ typedef struct {
 void   DocInit(Document *doc, PageSize page);
 void   DocFree(Document *doc);
 
+// Cambia el tamaño de hoja. Los símbolos conservan su tamaño; los que quedarían fuera se
+// llevan dentro (lo más cerca posible de donde estaban), y lo mismo los dobleces
+void   DocSetPage(Document *doc, PageSize page);
+
 // Añade un símbolo centrado en 'center'. Devuelve NULL si no hay memoria
 Shape *DocAddShape(Document *doc, ShapeType type, Vector2 center);
 

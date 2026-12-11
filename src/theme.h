@@ -1,6 +1,7 @@
 #ifndef THEME_H
 #define THEME_H
 
+#include <stdbool.h>
 #include "raylib.h"
 
 // ---------- Medidas de la interfaz (en píxeles) ----------
@@ -12,19 +13,48 @@
 #define UI_STATUS_H   28     // altura de la barra de estado
 #define UI_PANEL_W    250    // ancho por defecto del panel de símbolos
 
-// ---------- Colores ----------
-#define COL_WINDOW_BG    (Color){ 222, 225, 230, 255 }  // fondo de la ventana (los huecos)
-#define COL_PANEL        (Color){ 248, 248, 250, 255 }  // barras y panel
-#define COL_PANEL_BORDER (Color){ 200, 204, 210, 255 }  // bordes finos
-#define COL_HOVER        (Color){ 228, 232, 238, 255 }  // fondo de un botón bajo el ratón
-#define COL_CANVAS_BG    (Color){ 205, 209, 216, 255 }  // zona alrededor de la hoja
-#define COL_PAGE         (Color){ 255, 255, 255, 255 }  // la hoja
-#define COL_TEXT         (Color){  40,  42,  48, 255 }
-#define COL_TEXT_MUTED   (Color){ 110, 115, 125, 255 }
+#define UI_PANEL_MIN_W 180   // ancho mínimo y máximo al arrastrar el borde del panel
+#define UI_PANEL_MAX_W 420
+
+// ---------- Colores de la interfaz ----------
+// Hay dos paletas (clara y oscura) y se puede cambiar en marcha desde Opciones.
+// La hoja y el diagrama no cambian: son el documento, y se exportan siempre igual
+typedef struct {
+    Color windowBg;      // fondo de la ventana (los huecos)
+    Color panel;         // barras y panel
+    Color panelBorder;   // bordes finos
+    Color hover;         // fondo de un botón bajo el ratón
+    Color canvasBg;      // zona alrededor de la hoja
+    Color text;
+    Color textMuted;
+    Color disabled;      // botones no disponibles
+    Color accent;        // pestaña activa, selección...
+    Color unsaved;       // nombre de archivo sin guardar
+    Color saved;         // nombre de archivo guardado
+    Color iconFill;      // relleno de los iconos de símbolos del panel
+    Color iconStroke;    // trazo de esos iconos
+    Color field;         // fondo de los campos donde se escribe (zoom, letra, ancho...)
+} UiTheme;
+
+const UiTheme *ThemeGet(void);
+void           ThemeSetDark(bool dark);
+
+#define COL_WINDOW_BG    (ThemeGet()->windowBg)
+#define COL_PANEL        (ThemeGet()->panel)
+#define COL_PANEL_BORDER (ThemeGet()->panelBorder)
+#define COL_HOVER        (ThemeGet()->hover)
+#define COL_CANVAS_BG    (ThemeGet()->canvasBg)
+#define COL_TEXT         (ThemeGet()->text)
+#define COL_TEXT_MUTED   (ThemeGet()->textMuted)
+#define COL_DISABLED     (ThemeGet()->disabled)
+#define COL_ACCENT       (ThemeGet()->accent)
+#define COL_UNSAVED      (ThemeGet()->unsaved)
+#define COL_SAVED        (ThemeGet()->saved)
+#define COL_ICON_FILL    (ThemeGet()->iconFill)
+#define COL_ICON_STROKE  (ThemeGet()->iconStroke)
+#define COL_FIELD        (ThemeGet()->field)
+#define COL_PAGE         (Color){ 255, 255, 255, 255 }  // la hoja (siempre blanca)
 #define COL_GUIDE        (Color){ 225,  50, 140, 255 }  // guías de alineación al mover
-#define COL_ACCENT       (Color){  50, 110, 200, 255 }  // pestaña activa, selección...
-#define COL_UNSAVED      (Color){ 200,  40,  40, 255 }  // nombre de archivo sin guardar
-#define COL_SAVED        (Color){  30, 140,  60, 255 }  // nombre de archivo guardado
 
 // ---------- Colores de los símbolos del diagrama ----------
 #define COL_SHAPE_FILL   (Color){ 238, 238, 238, 255 }  // relleno gris claro (como Silberschatz)

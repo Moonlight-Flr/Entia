@@ -2,6 +2,7 @@
 #include <string.h>
 #include "connection.h"
 #include "gfx.h"
+#include "settings.h"
 
 #define ARROW_LENGTH 11.0f    // largo de la punta de flecha
 #define ARROW_HALF    5.5f    // medio ancho de la punta de flecha
@@ -83,10 +84,16 @@ void ConnectionDrawArrowHead(Vector2 prev, Vector2 tip, float lineWidth, Color c
     Vector2 n    = { -u.y, u.x };                       // perpendicular
     Vector2 base = { tip.x - u.x * ARROW_LENGTH, tip.y - u.y * ARROW_LENGTH };
 
-    // Dos trazos desde la punta hacia atrás, uno a cada lado (flecha abierta)
     Vector2 v[3] = { { base.x + n.x * ARROW_HALF, base.y + n.y * ARROW_HALF }, tip,
                      { base.x - n.x * ARROW_HALF, base.y - n.y * ARROW_HALF } };
-    GfxPolyline(v, 3, lineWidth, color);
+    if (SettingsGet()->closedArrow) {
+        // Cerrada: triángulo relleno (con su contorno, para que tenga el mismo grosor de línea)
+        GfxFillPolygon(v, 3, color);
+        GfxStrokePolygon(v, 3, lineWidth, color);
+    } else {
+        // Abierta: dos trazos desde la punta hacia atrás, uno a cada lado
+        GfxPolyline(v, 3, lineWidth, color);
+    }
 }
 
 // Corte de los segmentos a-b y c-d: parámetro 't' a lo largo de a-b (false si no se cortan)
