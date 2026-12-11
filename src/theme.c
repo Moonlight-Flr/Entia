@@ -1,3 +1,4 @@
+#include <stddef.h>
 #include "theme.h"
 
 static const UiTheme LIGHT = {
@@ -34,7 +35,51 @@ static const UiTheme DARK = {
     .field       = {  28,  30,  35, 255 },
 };
 
-static const UiTheme *current = &LIGHT;
+#define TRANSITION_SECONDS 0.25f
 
-const UiTheme *ThemeGet(void)  { return current; }
-void ThemeSetDark(bool dark)   { current = dark ? &DARK : &LIGHT; }
+static UiTheme        blended;              // lo que se usa al dibujar
+static UiTheme        from;                 // colores al empezar la transición
+static const UiTheme *target  = &LIGHT;
+static float          progress = 1.0f;      // 0 = empieza, 1 = terminada
+static bool           started  = false;     // ¿ya se eligió modo alguna vez?
+
+void ThemeSetDark(bool dark)
+{
+    const UiTheme *next = dark ? &DARK : &LIGHT;
+    if (!started) {               // al arrancar: sin transición
+        started  = true;
+        target   = next;
+        blended  = *next;
+        progress = 1.0f;
+        return;
+    }
+    if (next == target) return;
+    from     = blended;           // desde donde esté (aunque sea a medio camino)
+    target   = next;
+    progress = 0.0f;
+}
+
+const UiTheme *ThemeGet(void)
+{
+    if (!started) ThemeSetDark(false);   // (por si se dibuja algo antes de cargar la configuración)
+    return &blended;
+}
+
+void ThemeUpdate(float dt)
+{
+    if (progress >= 1.0f) return;
+    progress += dt / TRANSITION_SECONDS;
+    if (progress > 1.0f) progress = 1.0f;
+    float t = progress * progress * (3.0f - 2.0f * progress);   // suave al empezar y al acabar
+
+    // UiTheme son solo colores: se mezclan uno a uno
+    const Color *a   = (const Color *)&from;
+    const Color *b   = (const Color *)target;
+    Color       *out = (Color *)&blended;
+    for (size_t i = 0; i < sizeof(UiTheme) / sizeof(Color); i++) {
+        out[i].r = (unsigned char)(a[i].r + (b[i].r - a[i].r) * t + 0.5f);
+        out[i].g = (unsigned char)(a[i].g + (b[i].g - a[i].g) * t + 0.5f);
+        out[i].b = (unsigned char)(a[i].b + (b[i].b - a[i].b) * t + 0.5f);
+        out[i].a = (unsigned char)(a[i].a + (b[i].a - a[i].a) * t + 0.5f);
+    }
+}

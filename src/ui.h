@@ -14,7 +14,7 @@ typedef struct {
 } ZoomControls;
 
 void         UiDrawPanel(Rectangle r, Color fill, Color border, float radius);
-// Barra superior: pestañas Archivo / Inicio / Opciones y el fondo de la zona de botones.
+// Barra superior: pestañas Archivo / Inicio / Opciones / Ayuda y el fondo de la zona de botones.
 // (Los botones de cada pestaña los dibuja ribbon.c)
 void         UiDrawTopBar(Rectangle menu, Rectangle ribbon, int activeTab);
 
@@ -29,5 +29,16 @@ void         UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName,
 // Aviso flotante en la parte de abajo del lienzo ("✓ Exportado: ..."). 'alpha' de 0 a 1
 // (para que se desvanezca al final)
 void         UiDrawToast(Rectangle canvas, const char *text, float alpha);
+
+// ---------- Texto en varias líneas ----------
+// Una línea de un texto partido: apunta dentro del texto original (no termina en '\0')
+typedef struct { const char *start; int length; } UiLine;
+
+// Parte el texto en líneas que quepan en 'width' (por palabras; '\n' fuerza línea nueva).
+// Devuelve cuántas líneas hay (aunque sean más de 'max': solo se rellenan las primeras 'max')
+int  UiWrapText(const char *text, int size, float width, UiLine *lines, int max);
+
+// Dibuja una línea de las anteriores
+void UiDrawLine(UiLine line, float x, float y, int size, Color color);
 
 #endif

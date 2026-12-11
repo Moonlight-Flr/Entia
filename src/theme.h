@@ -34,10 +34,17 @@ typedef struct {
     Color iconFill;      // relleno de los iconos de símbolos del panel
     Color iconStroke;    // trazo de esos iconos
     Color field;         // fondo de los campos donde se escribe (zoom, letra, ancho...)
-} UiTheme;
+} UiTheme;                // (solo colores: theme.c los mezcla uno a uno en la transición)
 
+// Colores actuales. Al cambiar de modo se pasa de una paleta a otra poco a poco (un cuarto de
+// segundo), así que pueden estar a medio camino
 const UiTheme *ThemeGet(void);
+
+// Cambia de modo. La primera vez (al arrancar) es inmediato; después, con transición
 void           ThemeSetDark(bool dark);
+
+// Avanza la transición. Llamar una vez por fotograma con GetFrameTime()
+void           ThemeUpdate(float dt);
 
 #define COL_WINDOW_BG    (ThemeGet()->windowBg)
 #define COL_PANEL        (ThemeGet()->panel)

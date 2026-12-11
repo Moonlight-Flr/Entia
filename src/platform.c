@@ -200,6 +200,65 @@ void PlatformListFiles(const char *directory, const char *suffix,
 
 unsigned PlatformProcessId(void) { return (unsigned)GetCurrentProcessId(); }
 
+// ---------- Procesos ----------
+
+bool PlatformSpawnSelf(const char *arg1, const char *arg2, PlatformProcess *out)
+{
+    out->active = false;
+    wchar_t exe[WIDE_MAX], a1[64], a2[64];
+    DWORD n = GetModuleFileNameW(NULL, exe, WIDE_MAX);
+    if (n == 0 || n >= WIDE_MAX) return false;
+    if (!ToWide(arg1, a1, 64) || !ToWide(arg2, a2, 64)) return false;
+
+    // Línea de órdenes: "ruta del exe" arg1 arg2 (CreateProcessW puede modificarla: va en un buffer)
+    wchar_t command[WIDE_MAX + 140];
+    wcscpy(command, L"\"");
+    wcscat(command, exe);
+    wcscat(command, L"\" ");
+    wcscat(command, a1);
+    wcscat(command, L" ");
+    wcscat(command, a2);
+
+    STARTUPINFOW        si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof si);
+    memset(&pi, 0, sizeof pi);
+    si.cb = sizeof si;
+    if (!CreateProcessW(exe, command, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return false;
+    CloseHandle(pi.hThread);
+    out->handle = pi.hProcess;
+    out->pid    = (long)pi.dwProcessId;
+    out->active = true;
+    return true;
+}
+
+bool PlatformProcessRunning(PlatformProcess *p)
+{
+    if (!p->active) return false;
+    if (WaitForSingleObject((HANDLE)p->handle, 0) == WAIT_TIMEOUT) return true;
+    CloseHandle((HANDLE)p->handle);   // ya terminó
+    p->active = false;
+    return false;
+}
+
+void PlatformProcessKill(PlatformProcess *p)
+{
+    if (!PlatformProcessRunning(p)) return;
+    TerminateProcess((HANDLE)p->handle, 0);
+    WaitForSingleObject((HANDLE)p->handle, 1000);
+    CloseHandle((HANDLE)p->handle);
+    p->active = false;
+}
+
+bool PlatformProcessAlive(unsigned pid)
+{
+    HANDLE h = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+    if (h == NULL) return false;
+    bool alive = WaitForSingleObject(h, 0) == WAIT_TIMEOUT;
+    CloseHandle(h);
+    return alive;
+}
+
 struct PlatformLock { HANDLE handle; };
 
 PlatformLock *PlatformLockAcquire(const char *path)
@@ -240,6 +299,9 @@ bool PlatformLockIsHeld(const char *path)
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <signal.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 
 // Copia 'text' entre comillas simples para la terminal (las ' internas se escapan)
 static void ShellQuote(const char *text, char *out, size_t size)
@@ -387,6 +449,47 @@ void PlatformListFiles(const char *directory, const char *suffix,
 }
 
 unsigned PlatformProcessId(void) { return (unsigned)getpid(); }
+
+// ---------- Procesos ----------
+
+bool PlatformSpawnSelf(const char *arg1, const char *arg2, PlatformProcess *out)
+{
+    out->active = false;
+    char exe[PLATFORM_PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n <= 0) return false;
+    exe[n] = '\0';
+    pid_t pid = fork();
+    if (pid < 0) return false;
+    if (pid == 0) {   // el hijo se convierte en otro Entia
+        execl(exe, exe, arg1, arg2, (char *)NULL);
+        _exit(127);
+    }
+    out->pid    = (long)pid;
+    out->active = true;
+    return true;
+}
+
+bool PlatformProcessRunning(PlatformProcess *p)
+{
+    if (!p->active) return false;
+    if (waitpid((pid_t)p->pid, NULL, WNOHANG) == 0) return true;
+    p->active = false;   // ya terminó (y queda recogido)
+    return false;
+}
+
+void PlatformProcessKill(PlatformProcess *p)
+{
+    if (!PlatformProcessRunning(p)) return;
+    kill((pid_t)p->pid, SIGTERM);
+    waitpid((pid_t)p->pid, NULL, 0);
+    p->active = false;
+}
+
+bool PlatformProcessAlive(unsigned pid)
+{
+    return kill((pid_t)pid, 0) == 0 || errno == EPERM;
+}
 
 struct PlatformLock { int fd; char path[PLATFORM_PATH_MAX]; };
 

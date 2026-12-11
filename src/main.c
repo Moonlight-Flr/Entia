@@ -25,6 +25,9 @@
 #include "appwindow.h"
 #include "export.h"
 #include "recovery.h"
+#include "help.h"
+#include "platform.h"
+#include "about.h"
 
 #define NOTICE_SECONDS        5.0    // tiempo que se ve el aviso tras guardar o exportar
 #define NOTICE_FADE           0.35   // segundos que tarda en aparecer y en desvanecerse
@@ -33,18 +36,19 @@
                                      // ...y todo el hueco hasta el lienzo (UI_GAP)
 
 // Cambia el cursor del ratón solo cuando hace falta (no en cada fotograma)
+static int currentCursor = MOUSE_CURSOR_DEFAULT;
+
 static void SetCursorIfChanged(int cursor)
 {
-    static int current = MOUSE_CURSOR_DEFAULT;
-    if (cursor != current) {
+    if (cursor != currentCursor) {
         SetMouseCursor(cursor);
-        current = cursor;
+        currentCursor = cursor;
     }
 }
 
 // Lo que la barra de Inicio necesita saber para pintar sus botones
 static RibbonState MakeRibbonState(const History *history, Tool tool, const Selection *sel,
-                                   const Document *doc, const Clipboard *clipboard)
+                                   const Document *doc, const Clipboard *clipboard, bool helpOpen)
 {
     RibbonState st = { 0 };
     st.canUndo      = HistoryCanUndo(history);
@@ -60,6 +64,7 @@ static RibbonState MakeRibbonState(const History *history, Tool tool, const Sele
     st.closedArrow  = SettingsGet()->closedArrow;
     st.dark         = SettingsGet()->darkMode;
     st.page         = doc->page;
+    st.helpOpen     = helpOpen;
     SelGetInfo(sel, doc, &st.info);
     return st;
 }
@@ -126,6 +131,19 @@ static void UpdateWindowTitle(const char *name, bool dirty)
     }
 }
 
+// Abre la ventana de atajos (otra copia de Entia) o la cierra si ya está abierta
+static void ToggleHelpWindow(PlatformProcess *help)
+{
+    if (PlatformProcessRunning(help)) {
+        PlatformProcessKill(help);
+        return;
+    }
+    char info[32];   // "<este proceso>,<pantalla donde está Entia>"
+    snprintf(info, sizeof info, "%u,%d", PlatformProcessId(), GetCurrentMonitor());
+    if (!PlatformSpawnSelf(HELP_WINDOW_ARG, info, help))
+        PlatformShowError("No se pudo abrir la ventana de atajos.");
+}
+
 // ¿Está el ratón sobre el borde derecho del panel de símbolos (para cambiar su ancho)?
 static bool OverPanelEdge(Rectangle panel, Vector2 mouse)
 {
@@ -134,8 +152,16 @@ static bool OverPanelEdge(Rectangle panel, Vector2 mouse)
            mouse.y >= panel.y && mouse.y <= panel.y + panel.height;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    // ¿Es la copia que muestra la ventana de atajos? (Entia se lanza así a sí mismo con F1)
+    if (argc >= 3 && strcmp(argv[1], HELP_WINDOW_ARG) == 0) {
+        unsigned parent  = 0;
+        int      monitor = -1;
+        sscanf(argv[2], "%u,%d", &parent, &monitor);
+        return HelpWindowRun(parent, monitor);
+    }
+
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
     InitWindow(1280, 720, "Entia - Sin título");
     SetWindowMinSize(1060, 560);   // lo justo para que quepan todos los botones de Inicio
@@ -146,7 +172,7 @@ int main(void)
     SettingsLoad();   // preferencias guardadas (entia.cfg): imán, rejilla, modo oscuro...
 
     Settings  *prefs     = SettingsGet();
-    int        activeTab = 1;            // 0 = Archivo, 1 = Inicio, 2 = Opciones
+    int        activeTab = 1;            // 0 = Archivo, 1 = Inicio, 2 = Opciones, 3 = Ayuda
     Tool       tool      = TOOL_SELECT;
     CanvasView view      = { 0 };
 
@@ -203,6 +229,11 @@ int main(void)
         }
     }
 
+    // Ventana de atajos (F1: otra copia de Entia, ver help.h) y ventana "Acerca de"
+    PlatformProcess helpWindow = { 0 };
+    bool      showAbout = false;
+    Texture2D aboutBackground = { 0 };
+
     // Arrastre del borde del panel de símbolos
     bool   resizingPanel  = false;
     float  panelGrabDelta = 0.0f;   // distancia entre el ratón y el borde al empezar
@@ -226,6 +257,8 @@ int main(void)
             AppCancelClose();
         }
 
+        ThemeUpdate(GetFrameTime());   // transición entre modo claro y oscuro
+
         // ===== 1) Calcular zonas =====
         L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
         Vector2      pageSize = PageGetSize(doc.page);
@@ -235,6 +268,9 @@ int main(void)
 
         Vector2      world    = GetScreenToWorld2D(mouse, CanvasViewCamera(&view, L.canvas));
         bool         overCanvas = CheckCollisionPointRec(mouse, L.canvas);
+
+        // F1: abrir o cerrar la ventana de atajos
+        if (IsKeyPressed(KEY_F1)) ToggleHelpWindow(&helpWindow);
 
         // ¿Se está escribiendo en algún campo? Entonces los atajos de una letra no actúan
         bool typing = zoomInput.active || editor.active || RibbonIsTyping(&ribbon);
@@ -309,7 +345,7 @@ int main(void)
             if (IsKeyPressed(KEY_E)) fileAction = RB_EXPORT_PDF;
         }
 
-        // Pestañas del menú (Archivo / Inicio / Opciones)
+        // Pestañas del menú (Archivo / Inicio / Opciones / Ayuda)
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             int tab = UiMenuTabAt(L.menuBar, mouse);
             if (tab >= 0) activeTab = tab;
@@ -341,7 +377,7 @@ int main(void)
         }
 
         // Botones de la pestaña activa
-        RibbonState ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard);
+        RibbonState ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard, PlatformProcessRunning(&helpWindow));
 
         {
             RibbonAction act = RibbonUpdate(&ribbon, L.ribbon, activeTab, &ribbonState);
@@ -393,6 +429,8 @@ int main(void)
                     prefs->darkMode = (act.item == RB_THEME_DARK);
                     ThemeSetDark(prefs->darkMode);
                     break;
+                case RB_SHORTCUTS: ToggleHelpWindow(&helpWindow); break;
+                case RB_ABOUT:     showAbout = true;       break;
                 default: break;
             }
         }
@@ -595,7 +633,7 @@ int main(void)
                      SettingsGet()->magnet ? "sí" : "no", SettingsGet()->grid ? "sí" : "no");
 
         // La barra se dibuja con el estado ya actualizado (tras deshacer, borrar...)
-        ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard);
+        ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard, PlatformProcessRunning(&helpWindow));
 
         // Nombre del diagrama: en el título de la ventana y en su pestaña (rojo con * si hay
         // cambios sin guardar, verde si está guardado)
@@ -631,10 +669,19 @@ int main(void)
             RibbonDrawTooltip(&ribbon);   // encima de todo
 
             ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado
+            if (showAbout) aboutBackground = AboutCaptureBackground();   // el fotograma, para verlo detrás
         EndDrawing();
+
+        // Acerca de: ventana modal con su propio bucle (vuelve al cerrarla)
+        if (showAbout) {
+            showAbout = false;
+            AboutRun(aboutBackground);
+            currentCursor = MOUSE_CURSOR_DEFAULT;   // AboutRun lo deja así
+        }
     }
 
     if (SettingsChanged()) SettingsSave();
+    PlatformProcessKill(&helpWindow);   // la ventana de atajos se cierra con Entia
     RecoveryShutdown(&recovery);   // cierre normal: la copia ya no hace falta
     ClipboardFree(&clipboard);
     HistoryFree(&history);

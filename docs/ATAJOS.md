@@ -1,10 +1,10 @@
 # Entia — Atajos de teclado y ratón
 
 Lista de trabajo con todos los atajos que tiene la app (o que tenemos reservados).
-Sirve para no repetir ni pisar ninguno, y será la base de la ventana de ayuda (F1)
-y de los apartados de los menús.
+Sirve para no repetir ni pisar ninguno. La ventana de atajos de la app (F1) muestra lo mismo:
+si se cambia algo aquí, hay que cambiarlo también en `src/help.c` (tabla SECTIONS).
 
-Última actualización: paso 14c (exportar).
+Última actualización: paso 16 (Ayuda).
 
 ---
 
@@ -115,6 +115,13 @@ y de los apartados de los menús.
 | Ctrl + A | Seleccionar todo el texto |
 | Ctrl + C / Ctrl + X / Ctrl + V | Copiar, cortar y pegar |
 
+## Ayuda
+
+| Atajo | Acción |
+|---|---|
+| F1 | Abrir o cerrar la ventana de atajos (también con F1 o Esc dentro de ella) |
+| Rueda, flechas, Re Pág / Av Pág, Inicio / Fin | Recorrer la ventana de atajos |
+
 ## Historial
 
 | Atajo | Acción |
@@ -130,7 +137,6 @@ Previstos para pasos futuros. No usar para otra cosa.
 
 | Atajo | Acción prevista |
 |---|---|
-| F1 | Ventana de ayuda con estos atajos |
 | Ctrl + W | Cerrar pestaña |
 | Ctrl + Tab / Ctrl + Mayús + Tab | Pestaña siguiente / anterior |
 | Flechas (fuera del texto) | Mover lo seleccionado poco a poco (con Mayús, más) |

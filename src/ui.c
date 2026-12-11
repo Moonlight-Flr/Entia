@@ -1,3 +1,4 @@
+#include <string.h>
 #include <stdio.h>
 #include "ui.h"
 #include "theme.h"
@@ -71,8 +72,8 @@ void UiDrawPanel(Rectangle r, Color fill, Color border, float radius)
     if (border.a > 0) DrawRectangleRoundedLinesEx(r, roundness, 8, 1.0f, border);
 }
 
-static const char *MENU_TABS[] = { "Archivo", "Inicio", "Opciones" };
-#define MENU_TAB_COUNT 3
+static const char *MENU_TABS[] = { "Archivo", "Inicio", "Opciones", "Ayuda" };
+#define MENU_TAB_COUNT 4
 #define MENU_FONT      16
 
 // Zona de cada pestaña del menú (texto con un poco de margen alrededor)
@@ -198,4 +199,65 @@ void UiDrawToast(Rectangle canvas, const char *text, float alpha)
     DrawLineEx(a, b, 2.4f, ok);
     DrawLineEx(b, c, 2.4f, ok);
     DrawUiText(text, box.x + 36, box.y + (h - fs) / 2, fs, Fade((Color){ 245, 246, 248, 255 }, alpha));
+}
+
+// ---------- Texto en varias líneas ----------
+
+static float MeasureSpan(const char *start, int length, int size)
+{
+    char buf[512];
+    if (length > (int)sizeof buf - 1) length = (int)sizeof buf - 1;
+    memcpy(buf, start, (size_t)length);
+    buf[length] = '\0';
+    return MeasureUiText(buf, size);
+}
+
+int UiWrapText(const char *text, int size, float width, UiLine *lines, int max)
+{
+    int count = 0;
+    const char *p = text;
+    for (;;) {
+        // Un párrafo: hasta el siguiente '\n' o el final
+        const char *end = strchr(p, '\n');
+        if (end == NULL) end = p + strlen(p);
+
+        const char *lineStart = p;
+        const char *lastFit   = NULL;    // final de la última palabra que cabe
+        const char *q         = p;
+        if (q == end) {                  // párrafo vacío: línea en blanco
+            if (count < max) lines[count] = (UiLine){ p, 0 };
+            count++;
+        }
+        while (q < end) {
+            const char *wordEnd = q;
+            while (wordEnd < end && *wordEnd != ' ') wordEnd++;
+            if (lastFit != NULL && MeasureSpan(lineStart, (int)(wordEnd - lineStart), size) > width) {
+                if (count < max) lines[count] = (UiLine){ lineStart, (int)(lastFit - lineStart) };
+                count++;
+                while (q < end && *q == ' ') q++;   // los espacios del corte no empiezan línea
+                lineStart = q;
+                lastFit   = NULL;
+                continue;
+            }
+            lastFit = wordEnd;
+            q = wordEnd;
+            while (q < end && *q == ' ') q++;
+            if (q >= end) {
+                if (count < max) lines[count] = (UiLine){ lineStart, (int)(lastFit - lineStart) };
+                count++;
+            }
+        }
+        if (*end == '\0') break;
+        p = end + 1;
+    }
+    return count;
+}
+
+void UiDrawLine(UiLine line, float x, float y, int size, Color color)
+{
+    char buf[512];
+    int  n = (line.length < (int)sizeof buf - 1) ? line.length : (int)sizeof buf - 1;
+    memcpy(buf, line.start, (size_t)n);
+    buf[n] = '\0';
+    DrawUiText(buf, x, y, size, color);
 }

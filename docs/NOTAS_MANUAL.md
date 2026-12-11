@@ -126,7 +126,8 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - **Flecha abierta o cerrada**: cómo se dibuja la punta de todas las flechas (abierta: dos
   trazos, como en Silberschatz; cerrada: triángulo relleno). Es una preferencia de Entia, no
   del archivo: se aplica a todos los diagramas, también al exportar.
-- **Claro / Oscuro**: aspecto de la interfaz. La hoja sigue siendo blanca y el diagrama no
+- **Claro / Oscuro**: aspecto de la interfaz (el cambio se hace con una transición suave de
+  un cuarto de segundo). La hoja sigue siendo blanca y el diagrama no
   cambia, para que se vea igual que al exportar o imprimir.
 - **Rejilla, Imán y Reducir letra**: los mismos interruptores que en Inicio.
 
@@ -136,3 +137,19 @@ porque pueden sorprender al usuario, aunque no son fallos.
   datos del usuario). Se guardan en cuanto cambian.
 - Es texto (`clave = valor`) y se puede editar a mano. Si se borra o tiene algo mal, Entia usa
   los valores por defecto para lo que falte.
+
+## Ayuda
+- **Atajos (F1)**: abre una ventana aparte con todos los atajos de teclado y ratón. Es una
+  ventana normal de Windows: se puede mover fuera de Entia, llevar a otra pantalla o ponerla
+  al lado con la pantalla partida (Win + ← / →), y se puede seguir trabajando en Entia con
+  ella abierta (al abrirla, Entia no pierde el foco).
+- Se cierra con su X, con F1 o Esc estando en ella, o con F1 desde Entia. Si Entia se cierra
+  (o se cierra de golpe), la ventana de atajos se cierra también.
+- Siempre se abre igual: a la derecha de la pantalla donde está Entia, con su tamaño de
+  partida (aunque la última vez se cambiara de tamaño o se pusiera al lado). Sigue el modo
+  claro u oscuro de Entia, también si se cambia con ella abierta.
+- Por dentro es otra copia de Entia que solo muestra la lista (en el Administrador de tareas
+  aparecen dos "Entia").
+- **Acerca de**: versión, autor y con qué está hecho Entia (raylib, fuentes Inter y Arimo).
+  El botón **Licencias** muestra los textos completos de sus licencias. Se cierra con
+  Aceptar, Esc, Enter o haciendo clic fuera.

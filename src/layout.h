@@ -5,7 +5,7 @@
 
 // Rectángulos de cada zona de la ventana
 typedef struct {
-    Rectangle menuBar;    // Archivo / Inicio / Opciones
+    Rectangle menuBar;    // Archivo / Inicio / Opciones / Ayuda
     Rectangle ribbon;     // botones de la pestaña activa
     Rectangle leftPanel;  // panel de símbolos
     Rectangle docTabs;    // pestañas de documentos

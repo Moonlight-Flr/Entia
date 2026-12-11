@@ -8,7 +8,7 @@
 #include "textinput.h"
 #include "page.h"
 
-// Botones de las pestañas Archivo, Inicio y Opciones
+// Botones de las pestañas Archivo, Inicio, Opciones y Ayuda
 typedef enum {
     RB_NONE = -1,
     RB_UNDO, RB_REDO,                         // Historial
@@ -25,6 +25,7 @@ typedef enum {
     RB_PAGE_A5, RB_PAGE_A4, RB_PAGE_A3,       // Pestaña Opciones: hoja
     RB_ARROW_OPEN, RB_ARROW_CLOSED,           // punta de flecha
     RB_THEME_LIGHT, RB_THEME_DARK,            // aspecto de la interfaz
+    RB_SHORTCUTS, RB_ABOUT,                   // Pestaña Ayuda
     RB_COUNT
 } RibbonItem;
 
@@ -44,6 +45,7 @@ typedef struct {
     PageSize page;         // hoja del diagrama
     bool    closedArrow;   // punta de flecha cerrada
     bool    dark;          // modo oscuro
+    bool    helpOpen;      // panel de atajos abierto
 } RibbonState;
 
 // Botón pulsado en este fotograma (item = RB_NONE si ninguno).
@@ -58,6 +60,7 @@ typedef struct {
 #define RIBBON_TAB_FILE    0
 #define RIBBON_TAB_HOME    1
 #define RIBBON_TAB_OPTIONS 2
+#define RIBBON_TAB_HELP    3
 
 typedef struct {
     Rectangle  area;

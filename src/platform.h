@@ -62,6 +62,26 @@ void      PlatformListFiles(const char *directory, const char *suffix,
 // Número de este proceso (para que dos Entia abiertos no usen los mismos archivos)
 unsigned  PlatformProcessId(void);
 
+// ---------- Procesos ----------
+// Otra copia de Entia lanzada por esta (por ejemplo, la ventana de atajos)
+typedef struct {
+    bool  active;
+    void *handle;   // Windows: el proceso
+    long  pid;      // Linux: su número
+} PlatformProcess;
+
+// Lanza este mismo programa con dos argumentos ("--atajos 1234")
+bool      PlatformSpawnSelf(const char *arg1, const char *arg2, PlatformProcess *out);
+
+// ¿Sigue funcionando? (si ya terminó, libera lo que haga falta y deja active = false)
+bool      PlatformProcessRunning(PlatformProcess *p);
+
+// Lo cierra (si sigue funcionando)
+void      PlatformProcessKill(PlatformProcess *p);
+
+// ¿Existe el proceso con ese número? (para que la ventana de atajos se cierre si Entia ya no está)
+bool      PlatformProcessAlive(unsigned pid);
+
 // ---------- Marca de "en uso" ----------
 // Un archivo que se mantiene abierto mientras Entia funciona. Si Entia se cierra de golpe,
 // el sistema lo libera solo: así se sabe qué copias de recuperación son de una sesión que

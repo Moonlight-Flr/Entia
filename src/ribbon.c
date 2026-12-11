@@ -81,6 +81,8 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_ARROW_CLOSED] = { KIND_BIG,   true,  "Cerrada", "Punta de flecha cerrada (triángulo relleno), en todo el diagrama" },
     [RB_THEME_LIGHT]  = { KIND_BIG,   true,  "Claro",   "Interfaz clara" },
     [RB_THEME_DARK]   = { KIND_BIG,   true,  "Oscuro",  "Interfaz oscura (la hoja sigue siendo blanca, como al exportar)" },
+    [RB_SHORTCUTS]    = { KIND_BIG,   true,  "Atajos",    "Mostrar u ocultar el panel de atajos de teclado y ratón (F1)" },
+    [RB_ABOUT]        = { KIND_BIG,   false, "Acerca de", "Versión, autor, créditos y licencias" },
 };
 
 // ¿Está disponible el botón? ¿Está marcado?
@@ -131,6 +133,8 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_ARROW_CLOSED: *enabled = true; *active = st->closedArrow;  break;
         case RB_THEME_LIGHT:  *enabled = true; *active = !st->dark; break;
         case RB_THEME_DARK:   *enabled = true; *active = st->dark;  break;
+        case RB_SHORTCUTS:    *enabled = true; *active = st->helpOpen; break;
+        case RB_ABOUT:        *enabled = true; break;
         default:              *enabled = false; break;
     }
 }
@@ -245,6 +249,11 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
         Big(&c, RB_THEME_DARK);
         Separator(&c);
         SmallColumn(&c, (RibbonItem[]){ RB_GRID, RB_MAGNET, RB_SHRINK }, 3);
+        return;
+    }
+    if (tab == RIBBON_TAB_HELP) {
+        Big(&c, RB_SHORTCUTS);
+        Big(&c, RB_ABOUT);
         return;
     }
     if (tab != RIBBON_TAB_HOME) return;
@@ -625,6 +634,27 @@ static void MoonIcon(Rectangle b, Color col)
     GfxStrokePolygon(p, n, 1.4f, col);
 }
 
+// Teclado: marco redondeado con dos filas de teclas y la barra espaciadora
+static void KeyboardIcon(Rectangle b, Color col)
+{
+    Rectangle k = { b.x, b.y + 5, b.width, b.height - 9 };
+    DrawRectangleRoundedLinesEx(k, 0.25f, 4, 1.3f, col);
+    for (int row = 0; row < 2; row++)
+        for (int i = 0; i < 5; i++)
+            DrawRectangleRec((Rectangle){ k.x + 3.0f + i * 3.6f + row * 1.2f, k.y + 3.0f + row * 3.6f, 2.0f, 2.0f }, col);
+    DrawRectangleRec((Rectangle){ k.x + 6.0f, k.y + k.height - 4.5f, k.width - 12.0f, 1.8f }, col);
+}
+
+// Información: círculo con una "i"
+static void InfoIcon(Rectangle b, Color col)
+{
+    Vector2 c = { b.x + b.width / 2, b.y + b.height / 2 };
+    DrawCircleLinesV(c, 9.5f, col);
+    DrawCircleLinesV(c, 9.0f, col);
+    DrawCircleV((Vector2){ c.x, c.y - 4.5f }, 1.4f, col);
+    DrawLineEx((Vector2){ c.x, c.y - 1.5f }, (Vector2){ c.x, c.y + 5.5f }, 2.0f, col);
+}
+
 static void DrawIcon(RibbonItem id, Rectangle box, Color col)
 {
     switch (id) {
@@ -662,6 +692,8 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_ARROW_CLOSED: ArrowHeadIcon(box, true, col);  break;
         case RB_THEME_LIGHT:  SunIcon(box, col);  break;
         case RB_THEME_DARK:   MoonIcon(box, col); break;
+        case RB_SHORTCUTS:    KeyboardIcon(box, col); break;
+        case RB_ABOUT:        InfoIcon(box, col); break;
         default: break;
     }
 }
