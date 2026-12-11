@@ -83,6 +83,15 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_THEME_DARK]   = { KIND_BIG,   true,  "Oscuro",  "Interfaz oscura (la hoja sigue siendo blanca, como al exportar)" },
     [RB_SHORTCUTS]    = { KIND_BIG,   true,  "Atajos",    "Mostrar u ocultar el panel de atajos de teclado y ratón (F1)" },
     [RB_ABOUT]        = { KIND_BIG,   false, "Acerca de", "Versión, autor, créditos y licencias" },
+    // (los de las extensiones toman su nombre y su ayuda de la extensión)
+    [RB_EXT_0] = { KIND_BIG, true, "", "" }, [RB_EXT_1] = { KIND_BIG, true, "", "" },
+    [RB_EXT_2] = { KIND_BIG, true, "", "" }, [RB_EXT_3] = { KIND_BIG, true, "", "" },
+    [RB_EXT_4] = { KIND_BIG, true, "", "" }, [RB_EXT_5] = { KIND_BIG, true, "", "" },
+    [RB_EXT_6] = { KIND_BIG, true, "", "" }, [RB_EXT_7] = { KIND_BIG, true, "", "" },
+    [RB_EXTNUM_MINUS_0] = { KIND_STEP, false, "−", "" }, [RB_EXTNUM_PLUS_0] = { KIND_STEP, false, "+", "" },
+    [RB_EXTNUM_MINUS_1] = { KIND_STEP, false, "−", "" }, [RB_EXTNUM_PLUS_1] = { KIND_STEP, false, "+", "" },
+    [RB_EXTNUM_MINUS_2] = { KIND_STEP, false, "−", "" }, [RB_EXTNUM_PLUS_2] = { KIND_STEP, false, "+", "" },
+    [RB_EXTNUM_MINUS_3] = { KIND_STEP, false, "−", "" }, [RB_EXTNUM_PLUS_3] = { KIND_STEP, false, "+", "" },
 };
 
 // ¿Está disponible el botón? ¿Está marcado?
@@ -135,6 +144,17 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_THEME_DARK:   *enabled = true; *active = st->dark;  break;
         case RB_SHORTCUTS:    *enabled = true; *active = st->helpOpen; break;
         case RB_ABOUT:        *enabled = true; break;
+        case RB_EXT_0: case RB_EXT_1: case RB_EXT_2: case RB_EXT_3:
+        case RB_EXT_4: case RB_EXT_5: case RB_EXT_6: case RB_EXT_7:
+            *enabled = true;
+            *active  = st->extOn[id - RB_EXT_0];
+            break;
+        case RB_EXTNUM_MINUS_0: case RB_EXTNUM_MINUS_1: case RB_EXTNUM_MINUS_2: case RB_EXTNUM_MINUS_3:
+            *enabled = st->extNumCanDown[(id - RB_EXTNUM_MINUS_0) / 2];
+            break;
+        case RB_EXTNUM_PLUS_0: case RB_EXTNUM_PLUS_1: case RB_EXTNUM_PLUS_2: case RB_EXTNUM_PLUS_3:
+            *enabled = st->extNumCanUp[(id - RB_EXTNUM_PLUS_0) / 2];
+            break;
         default:              *enabled = false; break;
     }
 }
@@ -159,6 +179,37 @@ static void FieldText(RibbonItem id, const RibbonState *st, char *out, size_t si
 
 typedef struct { Ribbon *r; float x, y; } LayoutPen;
 
+static bool IsExtension(RibbonItem id) { return id >= RB_EXT_0 && id <= RB_EXT_7; }
+static bool IsExtNumber(RibbonItem id) { return id >= RB_EXTNUM_MINUS_0 && id <= RB_EXTNUM_PLUS_3; }
+
+static const char *LabelOf(const Ribbon *r, RibbonItem id)
+{
+    return IsExtension(id) ? r->extLabels[id - RB_EXT_0] : ITEMS[id].label;
+}
+
+static const char *TooltipOf(const Ribbon *r, RibbonItem id)
+{
+    if (IsExtension(id)) return r->extTooltips[id - RB_EXT_0];
+    if (IsExtNumber(id)) return r->extNumTooltips[(id - RB_EXTNUM_MINUS_0) / 2];
+    return ITEMS[id].tooltip;
+}
+
+// Ajuste numérico de una extensión:   Nombre
+//                                      [−] 50% [+]
+static void ExtNumberBlock(LayoutPen *c, int i)
+{
+    Ribbon *r = c->r;
+    float valueW = fmaxf(46.0f, MeasureUiText("100%", LABEL_FONT) + 14.0f);
+    float rowW   = SMALL_BTN + 3.0f + valueW + 3.0f + SMALL_BTN;
+    float w      = fmaxf(rowW, MeasureUiText(r->extNumLabels[i], LABEL_FONT) + 8.0f);
+    float x      = c->x + (w - rowW) / 2, y = c->y + 26.0f;
+    r->extNumLabel[i] = (Rectangle){ c->x, c->y + 4.0f, w, 16.0f };
+    r->rects[RB_EXTNUM_MINUS_0 + 2 * i] = (Rectangle){ x, y, SMALL_BTN, 24.0f };
+    r->extNumValue[i]                   = (Rectangle){ x + SMALL_BTN + 3.0f, y, valueW, 24.0f };
+    r->rects[RB_EXTNUM_PLUS_0 + 2 * i]  = (Rectangle){ x + SMALL_BTN + 3.0f + valueW + 3.0f, y, SMALL_BTN, 24.0f };
+    c->x += w + 6.0f;
+}
+
 static void Separator(LayoutPen *c)
 {
     c->x += GROUP_GAP;
@@ -168,7 +219,7 @@ static void Separator(LayoutPen *c)
 
 static void Big(LayoutPen *c, RibbonItem id)
 {
-    float w = fmaxf(BTN_MIN_W, MeasureUiText(ITEMS[id].label, LABEL_FONT) + 12.0f);
+    float w = fmaxf(BTN_MIN_W, MeasureUiText(LabelOf(c->r, id), LABEL_FONT) + 12.0f);
     c->r->rects[id] = (Rectangle){ c->x, c->y, w, BTN_H };
     c->x += w + 2.0f;
 }
@@ -249,6 +300,11 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
         Big(&c, RB_THEME_DARK);
         Separator(&c);
         SmallColumn(&c, (RibbonItem[]){ RB_GRID, RB_MAGNET, RB_SHRINK }, 3);
+        if (r->extCount > 0 || r->extNumCount > 0) {   // los de las extensiones, al final
+            Separator(&c);
+            for (int i = 0; i < r->extCount; i++) Big(&c, (RibbonItem)(RB_EXT_0 + i));
+            for (int i = 0; i < r->extNumCount; i++) ExtNumberBlock(&c, i);
+        }
         return;
     }
     if (tab == RIBBON_TAB_HELP) {
@@ -318,6 +374,26 @@ static void BeginField(Ribbon *r, RibbonItem id, const RibbonState *st)
     TextInputBegin(&r->input, current);
 }
 
+void RibbonSetExtensionToggles(Ribbon *r, const char *const *labels, const char *const *tooltips, int count)
+{
+    if (count > RIBBON_EXT_MAX) count = RIBBON_EXT_MAX;
+    for (int i = 0; i < count; i++) {
+        r->extLabels[i]   = labels[i]   ? labels[i]   : "";
+        r->extTooltips[i] = tooltips[i] ? tooltips[i] : "";
+    }
+    r->extCount = count;
+}
+
+void RibbonSetExtensionNumbers(Ribbon *r, const char *const *labels, const char *const *tooltips, int count)
+{
+    if (count > RIBBON_EXTNUM_MAX) count = RIBBON_EXTNUM_MAX;
+    for (int i = 0; i < count; i++) {
+        r->extNumLabels[i]   = labels[i]   ? labels[i]   : "";
+        r->extNumTooltips[i] = tooltips[i] ? tooltips[i] : "";
+    }
+    r->extNumCount = count;
+}
+
 RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, int tab, const RibbonState *state)
 {
     RibbonAction action = { RB_NONE, 0.0f };
@@ -369,7 +445,7 @@ RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, int tab, const RibbonState 
         if (!r->input.active) BeginField(r, over, state);
         return action;
     }
-    if (over == RB_FONT_MINUS || over == RB_FONT_PLUS) {
+    if (over == RB_FONT_MINUS || over == RB_FONT_PLUS || IsExtNumber(over)) {
         r->held       = over;
         r->nextRepeat = GetTime() + REPEAT_DELAY;
     }
@@ -634,6 +710,15 @@ static void MoonIcon(Rectangle b, Color col)
     GfxStrokePolygon(p, n, 1.4f, col);
 }
 
+// Pieza de puzle (interruptores de las extensiones)
+static void PuzzleIcon(Rectangle b, Color col)
+{
+    Rectangle body = { b.x + 4, b.y + 7, 14, 14 };
+    DrawRectangleRoundedLinesEx(body, 0.2f, 4, 1.4f, col);
+    DrawCircleV((Vector2){ body.x + body.width / 2, body.y - 1.5f }, 3.2f, col);           // saliente de arriba
+    DrawCircleV((Vector2){ body.x + body.width + 1.5f, body.y + body.height / 2 }, 3.2f, col);   // y de la derecha
+}
+
 // Teclado: marco redondeado con dos filas de teclas y la barra espaciadora
 static void KeyboardIcon(Rectangle b, Color col)
 {
@@ -693,6 +778,10 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_THEME_LIGHT:  SunIcon(box, col);  break;
         case RB_THEME_DARK:   MoonIcon(box, col); break;
         case RB_SHORTCUTS:    KeyboardIcon(box, col); break;
+        case RB_EXT_0: case RB_EXT_1: case RB_EXT_2: case RB_EXT_3:
+        case RB_EXT_4: case RB_EXT_5: case RB_EXT_6: case RB_EXT_7:
+            PuzzleIcon(box, col);
+            break;
         case RB_ABOUT:        InfoIcon(box, col); break;
         default: break;
     }
@@ -791,11 +880,19 @@ void RibbonDraw(const Ribbon *r, const RibbonState *state)
             default: {           // grande: icono arriba y nombre debajo
                 Rectangle icon = { rect.x + (rect.width - ICON_SIZE) / 2, rect.y + 6, ICON_SIZE, ICON_SIZE };
                 DrawIcon((RibbonItem)id, icon, col);
-                DrawCentered(d->label, (Rectangle){ rect.x, rect.y + 36, rect.width, 16 }, LABEL_FONT, col);
+                DrawCentered(LabelOf(r, (RibbonItem)id), (Rectangle){ rect.x, rect.y + 36, rect.width, 16 }, LABEL_FONT, col);
                 break;
             }
         }
     }
+
+    // Ajustes numéricos de las extensiones: su nombre encima y el valor entre − y +
+    if (r->tab == RIBBON_TAB_OPTIONS)
+        for (int i = 0; i < r->extNumCount; i++) {
+            DrawCentered(r->extNumLabels[i], r->extNumLabel[i], LABEL_FONT, COL_TEXT);
+            UiDrawPanel(r->extNumValue[i], COL_FIELD, COL_PANEL_BORDER, 4.0f);
+            DrawCentered(state->extNumText[i], r->extNumValue[i], LABEL_FONT, COL_TEXT);
+        }
 
     EndScissorMode();
 }
@@ -805,5 +902,5 @@ void RibbonDrawTooltip(const Ribbon *r)
     if (r->hover == RB_NONE || IsMouseButtonDown(MOUSE_BUTTON_LEFT) || r->input.active) return;
     if (GetTime() - r->hoverStart < TOOLTIP_DELAY) return;
 
-    UiDrawTooltip(ITEMS[r->hover].tooltip, r->rects[r->hover].x, r->area.y + r->area.height + 4.0f);
+    UiDrawTooltip(TooltipOf(r, r->hover), r->rects[r->hover].x, r->area.y + r->area.height + 4.0f);
 }

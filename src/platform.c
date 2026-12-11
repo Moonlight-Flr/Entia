@@ -211,6 +211,58 @@ bool PlatformSamePath(const char *a, const char *b)
     }
 }
 
+bool PlatformExeDirectory(char *out, int outSize)
+{
+    wchar_t dir[WIDE_MAX];
+    DWORD   n = GetModuleFileNameW(NULL, dir, WIDE_MAX);
+    if (n == 0 || n >= WIDE_MAX) return false;
+    wchar_t *slash = wcsrchr(dir, L'\\');
+    if (slash == NULL) return false;
+    slash[1] = L'\0';
+    return ToUtf8(dir, out, outSize);
+}
+
+void PlatformListFolders(const char *directory, void (*visit)(const char *name, void *user), void *user)
+{
+    char    pattern[PLATFORM_PATH_MAX];
+    wchar_t widePattern[WIDE_MAX];
+    snprintf(pattern, sizeof pattern, "%s*", directory);
+    if (!ToWide(pattern, widePattern, WIDE_MAX)) return;
+
+    WIN32_FIND_DATAW found;
+    HANDLE h = FindFirstFileW(widePattern, &found);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        char name[PLATFORM_PATH_MAX];
+        if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && wcscmp(found.cFileName, L".") != 0 &&
+            wcscmp(found.cFileName, L"..") != 0 && ToUtf8(found.cFileName, name, sizeof name))
+            visit(name, user);
+    } while (FindNextFileW(h, &found));
+    FindClose(h);
+}
+
+// ---------- Bibliotecas (extensiones) ----------
+
+void *PlatformLibraryOpen(const char *path, char *error, int errorSize)
+{
+    wchar_t wide[WIDE_MAX];
+    if (!ToWide(path, wide, WIDE_MAX)) { snprintf(error, (size_t)errorSize, "ruta no válida"); return NULL; }
+    // Que las .dll que necesite se busquen también en su propia carpeta
+    HMODULE lib = LoadLibraryExW(wide, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
+    if (lib == NULL) snprintf(error, (size_t)errorSize, "Windows no la pudo cargar (error %lu)", (unsigned long)GetLastError());
+    return (void *)lib;
+}
+
+void *PlatformLibrarySymbol(void *library, const char *name)
+{
+    return (void *)GetProcAddress((HMODULE)library, name);
+}
+
+void PlatformLibraryClose(void *library)
+{
+    if (library != NULL) FreeLibrary((HMODULE)library);
+}
+
 // ---------- Procesos ----------
 
 bool PlatformSpawnSelf(const char *arg1, const char *arg2, PlatformProcess *out)
@@ -313,6 +365,8 @@ bool PlatformLockIsHeld(const char *path)
 #include <signal.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <sys/stat.h>
+#include <dlfcn.h>
 
 // Copia 'text' entre comillas simples para la terminal (las ' internas se escapan)
 static void ShellQuote(const char *text, char *out, size_t size)
@@ -464,6 +518,51 @@ unsigned PlatformProcessId(void) { return (unsigned)getpid(); }
 bool PlatformSamePath(const char *a, const char *b)
 {
     return strcmp(a, b) == 0;
+}
+
+bool PlatformExeDirectory(char *out, int outSize)
+{
+    char    exe[PLATFORM_PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
+    if (n <= 0) return false;
+    exe[n] = '\0';
+    char *slash = strrchr(exe, '/');
+    if (slash == NULL) return false;
+    slash[1] = '\0';
+    return snprintf(out, (size_t)outSize, "%s", exe) < outSize;
+}
+
+void PlatformListFolders(const char *directory, void (*visit)(const char *name, void *user), void *user)
+{
+    DIR *dir = opendir(directory);
+    if (dir == NULL) return;
+    for (struct dirent *e = readdir(dir); e != NULL; e = readdir(dir)) {
+        if (strcmp(e->d_name, ".") == 0 || strcmp(e->d_name, "..") == 0) continue;
+        char full[PLATFORM_PATH_MAX * 2];
+        struct stat st;
+        snprintf(full, sizeof full, "%s%s", directory, e->d_name);
+        if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) visit(e->d_name, user);
+    }
+    closedir(dir);
+}
+
+// ---------- Bibliotecas (extensiones) ----------
+
+void *PlatformLibraryOpen(const char *path, char *error, int errorSize)
+{
+    void *lib = dlopen(path, RTLD_NOW | RTLD_LOCAL);
+    if (lib == NULL) snprintf(error, (size_t)errorSize, "%s", dlerror());
+    return lib;
+}
+
+void *PlatformLibrarySymbol(void *library, const char *name)
+{
+    return dlsym(library, name);
+}
+
+void PlatformLibraryClose(void *library)
+{
+    if (library != NULL) dlclose(library);
 }
 
 // ---------- Procesos ----------

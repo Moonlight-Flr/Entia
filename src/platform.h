@@ -65,6 +65,18 @@ unsigned  PlatformProcessId(void);
 // ¿Son el mismo archivo? (en Windows no distingue mayúsculas ni / y \)
 bool      PlatformSamePath(const char *a, const char *b);
 
+// Carpeta donde está el programa (con separador al final)
+bool      PlatformExeDirectory(char *out, int outSize);
+
+// Llama a 'visit' con el nombre de cada subcarpeta de 'directory' (sin "." ni "..")
+void      PlatformListFolders(const char *directory, void (*visit)(const char *name, void *user), void *user);
+
+// ---------- Bibliotecas (extensiones) ----------
+// Carga una biblioteca (.dll / .so). NULL si no se puede; entonces 'error' dice por qué
+void     *PlatformLibraryOpen(const char *path, char *error, int errorSize);
+void     *PlatformLibrarySymbol(void *library, const char *name);
+void      PlatformLibraryClose(void *library);
+
 // ---------- Procesos ----------
 // Otra copia de Entia lanzada por esta (por ejemplo, la ventana de atajos)
 typedef struct {

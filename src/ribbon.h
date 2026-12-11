@@ -8,6 +8,9 @@
 #include "textinput.h"
 #include "page.h"
 
+#define RIBBON_EXT_MAX     8   // interruptores de extensiones como mucho
+#define RIBBON_EXTNUM_MAX  4   // ajustes numéricos de extensiones como mucho
+
 // Botones de las pestañas Archivo, Inicio, Opciones y Ayuda
 typedef enum {
     RB_NONE = -1,
@@ -26,6 +29,12 @@ typedef enum {
     RB_ARROW_OPEN, RB_ARROW_CLOSED,           // punta de flecha
     RB_THEME_LIGHT, RB_THEME_DARK,            // aspecto de la interfaz
     RB_SHORTCUTS, RB_ABOUT,                   // Pestaña Ayuda
+    RB_EXT_0, RB_EXT_1, RB_EXT_2, RB_EXT_3,   // interruptores de las extensiones (Opciones)
+    RB_EXT_4, RB_EXT_5, RB_EXT_6, RB_EXT_7,
+    RB_EXTNUM_MINUS_0, RB_EXTNUM_PLUS_0,      // ajustes numéricos de las extensiones (Opciones)
+    RB_EXTNUM_MINUS_1, RB_EXTNUM_PLUS_1,
+    RB_EXTNUM_MINUS_2, RB_EXTNUM_PLUS_2,
+    RB_EXTNUM_MINUS_3, RB_EXTNUM_PLUS_3,
     RB_COUNT
 } RibbonItem;
 
@@ -46,6 +55,10 @@ typedef struct {
     bool    closedArrow;   // punta de flecha cerrada
     bool    dark;          // modo oscuro
     bool    helpOpen;      // panel de atajos abierto
+    bool    extOn[RIBBON_EXT_MAX];   // estado de los interruptores de las extensiones
+    char    extNumText[RIBBON_EXTNUM_MAX][16];   // valor de sus ajustes numéricos ("50%")
+    bool    extNumCanDown[RIBBON_EXTNUM_MAX];
+    bool    extNumCanUp[RIBBON_EXTNUM_MAX];
 } RibbonState;
 
 // Botón pulsado en este fotograma (item = RB_NONE si ninguno).
@@ -63,7 +76,15 @@ typedef struct {
 #define RIBBON_TAB_HELP    3
 
 typedef struct {
-    Rectangle  area;
+    Rectangle   area;
+    const char *extLabels[RIBBON_EXT_MAX];     // interruptores de las extensiones
+    const char *extTooltips[RIBBON_EXT_MAX];
+    int         extCount;
+    const char *extNumLabels[RIBBON_EXTNUM_MAX];   // ajustes numéricos de las extensiones
+    const char *extNumTooltips[RIBBON_EXTNUM_MAX];
+    int         extNumCount;
+    Rectangle   extNumValue[RIBBON_EXTNUM_MAX];    // dónde va el valor (entre − y +)
+    Rectangle   extNumLabel[RIBBON_EXTNUM_MAX];    // y su nombre (encima)
     int        tab;               // pestaña cuyos botones se muestran
     Rectangle  rects[RB_COUNT];   // zona de cada botón
     float      separators[8];     // líneas verticales entre grupos (x)
@@ -77,6 +98,11 @@ typedef struct {
 } Ribbon;
 
 void         RibbonInit(Ribbon *r);
+
+// Interruptores que añaden las extensiones (salen en Opciones, después de los de Entia).
+// Los textos deben seguir existiendo mientras se use la barra
+void         RibbonSetExtensionToggles(Ribbon *r, const char *const *labels, const char *const *tooltips, int count);
+void         RibbonSetExtensionNumbers(Ribbon *r, const char *const *labels, const char *const *tooltips, int count);
 
 // ¿Se está escribiendo en alguno de los campos de la barra?
 bool         RibbonIsTyping(const Ribbon *r);

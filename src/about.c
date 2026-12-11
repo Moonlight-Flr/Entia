@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 #include "about.h"
 #include "rlgl.h"
 #include "theme.h"
@@ -7,6 +8,7 @@
 #include "scroll.h"
 #include "version.h"
 #include "licenses.h"
+#include "extensions.h"
 
 #define BOX_W         560.0f    // página principal
 #define LIC_MAX_W     720.0f    // página de licencias
@@ -57,10 +59,35 @@ static float CreditsHeight(float width)
     return h;
 }
 
+// Una línea por extensión instalada: "Nombre versión (autor): descripción"
+static void ExtensionLine(int i, char *out, size_t size)
+{
+    const EntiaExtension *e = ExtensionsGet(i);
+    snprintf(out, size, "%s %s%s%s%s", e->name ? e->name : "?", e->version ? e->version : "",
+             e->author ? " (" : "", e->author ? e->author : "", e->author ? ")" : "");
+    if (e->description != NULL && e->description[0] != '\0') {
+        size_t n = strlen(out);
+        snprintf(out + n, size - n, ": %s", e->description);
+    }
+}
+
+static float ExtensionsHeight(float width)
+{
+    if (ExtensionsCount() == 0) return 0.0f;
+    UiLine lines[6];
+    float  h = 26.0f;
+    for (int i = 0; i < ExtensionsCount(); i++) {
+        char text[400];
+        ExtensionLine(i, text, sizeof text);
+        h += UiWrapText(text, TEXT_FONT, width, lines, 6) * LINE_H + 6.0f;
+    }
+    return h + 6.0f;
+}
+
 static AboutResult MainPage(Vector2 mouse, bool click)
 {
     float     inner = BOX_W - 2 * PAD;
-    float     h     = PAD + 40 + 22 + 24 + 18 + 26 + CreditsHeight(inner) + 12 + BTN_H + PAD;
+    float     h     = PAD + 40 + 22 + 24 + 18 + 26 + CreditsHeight(inner) + ExtensionsHeight(inner) + 12 + BTN_H + PAD;
     Rectangle box   = { (GetScreenWidth() - BOX_W) / 2, (GetScreenHeight() - h) / 2, BOX_W, h };
     if (click && !CheckCollisionPointRec(mouse, box)) return ABOUT_CLOSE;   // clic fuera
 
@@ -85,6 +112,19 @@ static AboutResult MainPage(Vector2 mouse, bool click)
         int n = UiWrapText(CREDITS[i].detail, TEXT_FONT, inner, lines, 6);
         for (int k = 0; k < n && k < 6; k++) UiDrawLine(lines[k], x, y + k * LINE_H, TEXT_FONT, COL_TEXT_MUTED);
         y += n * LINE_H + 10;
+    }
+
+    // Extensiones instaladas (si hay): que se sepa que Entia lleva algo añadido
+    if (ExtensionsCount() > 0) {
+        DrawUiText("Extensiones instaladas", x, y, 13, COL_ACCENT);
+        y += 26;
+        for (int i = 0; i < ExtensionsCount(); i++) {
+            char text[400];
+            ExtensionLine(i, text, sizeof text);
+            int n = UiWrapText(text, TEXT_FONT, inner, lines, 6);
+            for (int k = 0; k < n && k < 6; k++) UiDrawLine(lines[k], x, y + k * LINE_H, TEXT_FONT, COL_TEXT_MUTED);
+            y += n * LINE_H + 6;
+        }
     }
 
     float     by  = box.y + box.height - PAD - BTN_H;

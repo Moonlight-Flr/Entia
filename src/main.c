@@ -31,6 +31,7 @@
 #include "doctabs.h"
 #include "docfile.h"
 #include "tabstrip.h"
+#include "extensions.h"
 
 #define NOTICE_SECONDS        5.0    // tiempo que se ve el aviso tras guardar o exportar
 #define NOTICE_FADE           0.35   // segundos que tarda en aparecer y en desvanecerse
@@ -68,6 +69,12 @@ static RibbonState MakeRibbonState(const History *history, Tool tool, const Sele
     st.dark         = SettingsGet()->darkMode;
     st.page         = doc->page;
     st.helpOpen     = helpOpen;
+    for (int i = 0; i < ExtensionsToggleCount() && i < RIBBON_EXT_MAX; i++) st.extOn[i] = ExtensionsToggleOn(i);
+    for (int i = 0; i < ExtensionsNumberCount() && i < RIBBON_EXTNUM_MAX; i++) {
+        ExtensionsNumberText(i, st.extNumText[i], sizeof st.extNumText[i]);
+        st.extNumCanDown[i] = ExtensionsNumberCanStep(i, -1);
+        st.extNumCanUp[i]   = ExtensionsNumberCanStep(i, +1);
+    }
     SelGetInfo(sel, doc, &st.info);
     return st;
 }
@@ -214,6 +221,23 @@ int main(int argc, char **argv)
 
     Ribbon ribbon;
     RibbonInit(&ribbon);
+
+    // Extensiones (carpeta "extensiones" junto al programa; sin ella, nada). Sus interruptores
+    // salen en la pestaña Opciones
+    ExtensionsLoad();
+    {
+        const char *labels[RIBBON_EXT_MAX], *tips[RIBBON_EXT_MAX];
+        int n = ExtensionsToggleCount();
+        if (n > RIBBON_EXT_MAX) n = RIBBON_EXT_MAX;
+        for (int i = 0; i < n; i++) { labels[i] = ExtensionsToggleLabel(i); tips[i] = ExtensionsToggleTooltip(i); }
+        RibbonSetExtensionToggles(&ribbon, labels, tips, n);
+        const char *numLabels[RIBBON_EXTNUM_MAX], *numTips[RIBBON_EXTNUM_MAX];
+        n = ExtensionsNumberCount();
+        if (n > RIBBON_EXTNUM_MAX) n = RIBBON_EXTNUM_MAX;
+        for (int i = 0; i < n; i++) { numLabels[i] = ExtensionsNumberLabel(i); numTips[i] = ExtensionsNumberTooltip(i); }
+        RibbonSetExtensionNumbers(&ribbon, numLabels, numTips, n);
+    }
+    Vector2 lastMousePos = { 0 };   // (para decir a las extensiones si se está usando Entia)
 
     Clipboard clipboard;
     ClipboardInit(&clipboard);
@@ -567,6 +591,16 @@ int main(int argc, char **argv)
                     ThemeSetDark(prefs->darkMode);
                     break;
                 case RB_SHORTCUTS: ToggleHelpWindow(&helpWindow); break;
+                case RB_EXT_0: case RB_EXT_1: case RB_EXT_2: case RB_EXT_3:
+                case RB_EXT_4: case RB_EXT_5: case RB_EXT_6: case RB_EXT_7:
+                    ExtensionsToggleFlip(act.item - RB_EXT_0);
+                    break;
+                case RB_EXTNUM_MINUS_0: case RB_EXTNUM_MINUS_1: case RB_EXTNUM_MINUS_2: case RB_EXTNUM_MINUS_3:
+                    ExtensionsNumberStep((act.item - RB_EXTNUM_MINUS_0) / 2, -1);
+                    break;
+                case RB_EXTNUM_PLUS_0: case RB_EXTNUM_PLUS_1: case RB_EXTNUM_PLUS_2: case RB_EXTNUM_PLUS_3:
+                    ExtensionsNumberStep((act.item - RB_EXTNUM_PLUS_0) / 2, +1);
+                    break;
                 case RB_ABOUT:     showAbout = true;       break;
                 default: break;
             }
@@ -707,6 +741,22 @@ int main(int argc, char **argv)
         if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !editor.active)
             HistoryTrack(history, doc);
 
+        // Extensiones: su fotograma (y sus avisos, si los hay)
+        {
+            Vector2 m = GetMousePosition();
+            bool active = m.x != lastMousePos.x || m.y != lastMousePos.y || GetKeyPressed() != 0 ||
+                          IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsMouseButtonDown(MOUSE_BUTTON_RIGHT) ||
+                          IsMouseButtonDown(MOUSE_BUTTON_MIDDLE) || ScrollGetMove().x != 0.0f ||
+                          ScrollGetMove().y != 0.0f;
+            lastMousePos = m;
+            ExtensionsFrame(active, (int)L.canvas.x, (int)L.canvas.y, (int)L.canvas.width, (int)L.canvas.height);
+            bool warning;
+            if (ExtensionsTakeNotice(notice, sizeof notice, &warning)) {
+                noticeUntil = GetTime() + NOTICE_SECONDS;
+                noticeKind  = warning ? TOAST_WARNING : TOAST_OK;
+            }
+        }
+
         // Preferencias: se guardan en entia.cfg en cuanto cambian (al soltar el ratón, no a cada paso)
         if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && SettingsChanged()) SettingsSave();
 
@@ -797,6 +847,7 @@ int main(int argc, char **argv)
 
             RibbonDrawTooltip(&ribbon);   // encima de todo
             TabStripDrawTooltip(&strip, &tabs);
+            ExtensionsDrawOverlays();      // lo que muestren las extensiones, encima de todo
 
             ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado
             if (showAbout) aboutBackground = AboutCaptureBackground();   // el fotograma, para verlo detrás
@@ -813,6 +864,7 @@ int main(int argc, char **argv)
 
     if (SettingsChanged()) SettingsSave();
     PlatformProcessKill(&helpWindow);   // la ventana de atajos se cierra con Entia
+    ExtensionsUnload();                 // (antes de cerrar la ventana: sueltan sus texturas)
     DocTabsFree(&tabs);            // cierre normal: también borra las copias de recuperación
     RecoveryShutdown(&recovery);
     ClipboardFree(&clipboard);

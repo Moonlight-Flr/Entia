@@ -174,3 +174,27 @@ porque pueden sorprender al usuario, aunque no son fallos.
   explica) y Ctrl+N / Ctrl+O avisan abajo de que hay que cerrar alguna.
 - Al cerrar Entia se pregunta por cada pestaña con cambios sin guardar, una a una y
   mostrándola antes. "Cancelar" en cualquiera de ellas deja Entia abierto.
+
+
+## Extensiones
+- Entia se puede ampliar con **extensiones**: carpetas que se copian en `extensiones`, junto
+  al programa:
+  ```
+  Entia.exe
+  extensiones/
+      <nombre>/
+          extension.dll   (en Linux, extension.so)
+          ...             (lo que necesite la extensión)
+  ```
+  Al abrir Entia se cargan todas (solo al arrancar: para añadir o quitar una, con Entia
+  cerrado). Si la carpeta no existe, Entia la crea vacía con un `LEEME.txt` que explica qué va
+  ahí. Sin extensiones, Entia funciona igual (no se ve nada).
+- Sus interruptores salen al final de la pestaña **Opciones** (con un icono de pieza de puzle),
+  y sus ajustes numéricos como `[−] valor [+]`.
+  Las instaladas aparecen en **Ayuda > Acerca de**, para que se sepa que hay algo añadido.
+- Si una no se puede cargar (no es una extensión de Entia, es para otra versión...), sale un
+  aviso y Entia sigue sin ella.
+- Para quitar una extensión basta con borrar su carpeta (con Entia cerrado).
+- **Seguridad**: una extensión es código que se ejecuta dentro de Entia, como los mods de los
+  juegos. Instala solo las de quien te fíes. Si una extensión falla, puede cerrar Entia.
+- Cómo se hace una: `docs/EXTENSIONES.md`.
