@@ -62,6 +62,9 @@ void      PlatformListFiles(const char *directory, const char *suffix,
 // Número de este proceso (para que dos Entia abiertos no usen los mismos archivos)
 unsigned  PlatformProcessId(void);
 
+// ¿Son el mismo archivo? (en Windows no distingue mayúsculas ni / y \)
+bool      PlatformSamePath(const char *a, const char *b);
+
 // ---------- Procesos ----------
 // Otra copia de Entia lanzada por esta (por ejemplo, la ventana de atajos)
 typedef struct {

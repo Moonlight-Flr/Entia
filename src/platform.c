@@ -200,6 +200,17 @@ void PlatformListFiles(const char *directory, const char *suffix,
 
 unsigned PlatformProcessId(void) { return (unsigned)GetCurrentProcessId(); }
 
+bool PlatformSamePath(const char *a, const char *b)
+{
+    for (;; a++, b++) {
+        char ca = (*a == '/') ? '\\' : *a, cb = (*b == '/') ? '\\' : *b;
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb - 'A' + 'a');
+        if (ca != cb) return false;
+        if (ca == '\0') return true;
+    }
+}
+
 // ---------- Procesos ----------
 
 bool PlatformSpawnSelf(const char *arg1, const char *arg2, PlatformProcess *out)
@@ -449,6 +460,11 @@ void PlatformListFiles(const char *directory, const char *suffix,
 }
 
 unsigned PlatformProcessId(void) { return (unsigned)getpid(); }
+
+bool PlatformSamePath(const char *a, const char *b)
+{
+    return strcmp(a, b) == 0;
+}
 
 // ---------- Procesos ----------
 

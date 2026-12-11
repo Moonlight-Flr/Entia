@@ -97,7 +97,9 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - **PNG**: imagen de 1280 (HD), 1920 (Full HD) o 2560 (2K) píxeles de ancho; el alto sale
   proporcional a la hoja.
 - Solo se exporta la hoja con el diagrama: sin rejilla, selección ni marcas de edición.
-- Al guardar o exportar aparece un aviso abajo en el lienzo durante unos segundos.
+- Al guardar o exportar aparece un aviso abajo en el lienzo durante unos segundos, con ✓ verde.
+  Si algo no se puede hacer (por ejemplo, abrir una novena pestaña), el aviso lleva un
+  triángulo ámbar.
 - En PDF, los pocos caracteres que Helvetica no tiene (por ejemplo, flechas ← →) salen como "?".
 
 ## Recuperación automática
@@ -107,8 +109,9 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - Al guardar, o si se deshacen los cambios hasta lo guardado, la copia se borra. Al cerrar
   Entia normalmente, también.
 - Si Entia se cierra de golpe (corte de luz, cuelgue...), al abrirlo de nuevo pregunta si se
-  recuperan los cambios. Lo recuperado aparece "sin guardar" (rojo con `*`), con el nombre
-  de su archivo original; hay que guardarlo para conservarlo.
+  recuperan los cambios. Hay una copia por pestaña: se pregunta por cada una y cada diagrama
+  recuperado se abre en su pestaña. Aparece "sin guardar" (rojo con `*`), con el nombre de su
+  archivo original; hay que guardarlo para conservarlo.
 - Si hay varios Entia abiertos, cada uno tiene su copia y nunca se ofrece la de otro que
   siga abierto.
 - Lo que se esté escribiendo en ese momento (texto aún sin confirmar con Enter) no entra en
@@ -153,3 +156,21 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - **Acerca de**: versión, autor y con qué está hecho Entia (raylib, fuentes Inter y Arimo).
   El botón **Licencias** muestra los textos completos de sus licencias. Se cierra con
   Aceptar, Esc, Enter o haciendo clic fuera.
+
+## Pestañas
+- Cada diagrama abierto va en su pestaña, encima del lienzo. Cada una tiene lo suyo: deshacer
+  y rehacer, selección, zoom y posición. El portapapeles es común: se puede copiar en una y
+  pegar en otra.
+- El nombre sale en rojo con `*` si tiene cambios sin guardar y en verde si está guardado.
+  Las "Sin título" se numeran ("Sin título 2", 3...) para distinguirlas. Al dejar el ratón
+  encima de una pestaña se ve la ruta completa del archivo.
+- **Nuevo** (Ctrl+N o el +) abre una pestaña nueva. **Abrir** (Ctrl+O) abre en una pestaña
+  nueva; si la activa es una "Sin título" sin tocar, la aprovecha, y si el archivo ya está
+  abierto, solo lleva a su pestaña.
+- Se cierran con su X, con el botón central del ratón o con Ctrl+W. Si tienen cambios sin
+  guardar, primero se muestran y luego se pregunta. Al cerrar la última queda una
+  "Sin título" vacía (Entia no se cierra).
+- **Como mucho 8 pestañas** abiertas a la vez. Con 8, el + se queda en gris (su ayuda lo
+  explica) y Ctrl+N / Ctrl+O avisan abajo de que hay que cerrar alguna.
+- Al cerrar Entia se pregunta por cada pestaña con cambios sin guardar, una a una y
+  mostrándola antes. "Cancelar" en cualquiera de ellas deja Entia abierto.

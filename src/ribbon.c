@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ribbon.h"
+#include "ui.h"
 #include "theme.h"
 #include "fonts.h"
 #include "gfx.h"
@@ -19,7 +20,6 @@
 #define FONT_FIELD_W  40.0f     // ancho del campo del tamaño de letra
 #define SIZE_FIELD_W  50.0f     // ancho de los campos de ancho y alto
 #define TOOLTIP_DELAY  0.5      // segundos con el ratón encima antes de mostrar la ayuda
-#define TOOLTIP_FONT  13
 #define REPEAT_DELAY   0.45     // segundos manteniendo − o + antes de empezar a repetir
 #define REPEAT_EVERY   0.07     // segundos entre repeticiones
 #define RB_PI         3.14159265f
@@ -66,8 +66,8 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_GRID]         = { KIND_SMALL, true,  "Rejilla",   "Rejilla de 5 mm: los centros se ajustan a ella (G; Alt al arrastrar la anula)" },
     [RB_MAGNET]       = { KIND_SMALL, true,  "Imán",      "Guías de alineación y ángulos rectos (I; Alt al arrastrar lo anula)" },
     [RB_SHRINK]       = { KIND_SMALL, true,  "Reducir letra", "Al encoger un símbolo, reducir la letra (si no, el símbolo no encoge más que su texto)" },
-    [RB_NEW]          = { KIND_BIG,   false, "Nuevo",     "Diagrama nuevo (Ctrl+N)" },
-    [RB_OPEN]         = { KIND_BIG,   false, "Abrir",     "Abrir un diagrama .entia (Ctrl+O)" },
+    [RB_NEW]          = { KIND_BIG,   false, "Nuevo",     "Diagrama nuevo, en una pestaña nueva (Ctrl+N)" },
+    [RB_OPEN]         = { KIND_BIG,   false, "Abrir",     "Abrir un diagrama .entia en una pestaña nueva (Ctrl+O)" },
     [RB_SAVE]         = { KIND_BIG,   false, "Guardar",   "Guardar (Ctrl+S)" },
     [RB_SAVE_AS]      = { KIND_BIG,   false, "Guardar como", "Guardar con otro nombre o en otra carpeta (Ctrl+Mayús+S)" },
     [RB_EXPORT_PDF]   = { KIND_BIG,   false, "PDF",       "Exportar a PDF vectorial: se ve nítido a cualquier tamaño (Ctrl+E)" },
@@ -805,14 +805,5 @@ void RibbonDrawTooltip(const Ribbon *r)
     if (r->hover == RB_NONE || IsMouseButtonDown(MOUSE_BUTTON_LEFT) || r->input.active) return;
     if (GetTime() - r->hoverStart < TOOLTIP_DELAY) return;
 
-    const char *text = ITEMS[r->hover].tooltip;
-    Rectangle   b    = r->rects[r->hover];
-    float w = MeasureUiText(text, TOOLTIP_FONT) + 16.0f, h = TOOLTIP_FONT + 12.0f;
-    float x = b.x, y = r->area.y + r->area.height + 4.0f;
-    if (x + w > GetScreenWidth() - 4) x = GetScreenWidth() - 4 - w;
-
-    Rectangle box = { x, y, w, h };
-    DrawRectangleRounded(box, 0.3f, 6, (Color){ 50, 52, 58, 240 });
-    DrawRectangleRoundedLinesEx(box, 0.3f, 6, 1.0f, COL_PANEL_BORDER);   // se distingue también en oscuro
-    DrawUiText(text, x + 8, y + 6, TOOLTIP_FONT, (Color){ 245, 245, 248, 255 });
+    UiDrawTooltip(ITEMS[r->hover].tooltip, r->rects[r->hover].x, r->area.y + r->area.height + 4.0f);
 }

@@ -125,20 +125,10 @@ void UiDrawLeftPanel(Rectangle r)
                (Vector2){ r.x + r.width - 8, r.y + 40 }, 1.0f, COL_PANEL_BORDER);
 }
 
-void UiDrawDocArea(Rectangle tabs, Rectangle canvas, const char *fileName, bool saved)
+void UiDrawCanvasArea(Rectangle canvas)
 {
-    // Fondo del lienzo (la hoja la dibuja canvas.c)
+    // Fondo del lienzo (la hoja la dibuja canvas.c; las pestañas, tabstrip.c)
     UiDrawPanel(canvas, COL_CANVAS_BG, COL_PANEL_BORDER, UI_RADIUS);
-
-    // Pestaña del documento: mismo color que el lienzo, para que parezcan una sola pieza
-    char label[128];
-    snprintf(label, sizeof label, saved ? "%s" : "%s*", fileName);
-    int fontSize = 14;
-    float tabW = MeasureUiText(label, fontSize) + 32;
-    Rectangle tab = { tabs.x, tabs.y + 2, tabW, tabs.height - 2 + UI_RADIUS * 2 };
-    UiDrawPanel(tab, COL_CANVAS_BG, BLANK, UI_RADIUS);
-    DrawUiText(label, tab.x + 16, tabs.y + (tabs.height - fontSize) / 2 + 1,
-               fontSize, saved ? COL_SAVED : COL_UNSAVED);
 }
 
 ZoomControls UiStatusZoomControls(Rectangle bar)
@@ -182,7 +172,7 @@ void UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName,
     DrawSmallButton(zc.plus, "+", 18);
 }
 
-void UiDrawToast(Rectangle canvas, const char *text, float alpha)
+void UiDrawToast(Rectangle canvas, const char *text, ToastKind kind, float alpha)
 {
     if (alpha <= 0.0f) return;
     int   fs = 15;
@@ -193,11 +183,21 @@ void UiDrawToast(Rectangle canvas, const char *text, float alpha)
     // (el borde fino apenas se ve en claro, y separa el aviso del fondo en modo oscuro)
     UiDrawPanel(box, Fade((Color){ 40, 44, 52, 255 }, 0.92f * alpha), Fade(COL_PANEL_BORDER, alpha), 10.0f);
 
-    // Marca de "hecho" (✓) dibujada con dos trazos, en verde
-    Color   ok = Fade((Color){ 90, 200, 120, 255 }, alpha);
-    Vector2 a  = { box.x + 14, box.y + h / 2 }, b = { box.x + 19, box.y + h / 2 + 5 }, c = { box.x + 28, box.y + h / 2 - 6 };
-    DrawLineEx(a, b, 2.4f, ok);
-    DrawLineEx(b, c, 2.4f, ok);
+    float cx = box.x + 21, cy = box.y + h / 2;
+    if (kind == TOAST_WARNING) {
+        // Triángulo ámbar con "!" (los vértices en sentido antihorario, como pide raylib)
+        Color amber = Fade((Color){ 245, 180, 50, 255 }, alpha);
+        DrawTriangle((Vector2){ cx, cy - 8 }, (Vector2){ cx - 9, cy + 7 }, (Vector2){ cx + 9, cy + 7 }, amber);
+        Color mark = Fade((Color){ 40, 44, 52, 255 }, alpha);
+        DrawLineEx((Vector2){ cx, cy - 3 }, (Vector2){ cx, cy + 2 }, 2.0f, mark);
+        DrawCircleV((Vector2){ cx, cy + 4.8f }, 1.1f, mark);
+    } else {
+        // Marca de "hecho" (✓) dibujada con dos trazos, en verde
+        Color   ok = Fade((Color){ 90, 200, 120, 255 }, alpha);
+        Vector2 a  = { cx - 7, cy }, b = { cx - 2, cy + 5 }, c = { cx + 7, cy - 6 };
+        DrawLineEx(a, b, 2.4f, ok);
+        DrawLineEx(b, c, 2.4f, ok);
+    }
     DrawUiText(text, box.x + 36, box.y + (h - fs) / 2, fs, Fade((Color){ 245, 246, 248, 255 }, alpha));
 }
 
@@ -260,4 +260,34 @@ void UiDrawLine(UiLine line, float x, float y, int size, Color color)
     memcpy(buf, line.start, (size_t)n);
     buf[n] = '\0';
     DrawUiText(buf, x, y, size, color);
+}
+
+// ---------- Texto cortado y ayudas ----------
+
+void UiEllipsize(const char *text, int size, float maxWidth, char *out, size_t outSize)
+{
+    snprintf(out, outSize, "%s", text);
+    if (MeasureUiText(out, size) <= maxWidth) return;
+    int len = (int)strlen(text);
+    if (len > (int)outSize - 4) len = (int)outSize - 4;
+    for (; len > 0; len--) {
+        while (len > 0 && (text[len] & 0xC0) == 0x80) len--;   // no partir una letra con tilde
+        snprintf(out, outSize, "%.*s...", len, text);
+        if (MeasureUiText(out, size) <= maxWidth) return;
+    }
+    snprintf(out, outSize, "...");
+}
+
+#define TOOLTIP_FONT 13
+
+void UiDrawTooltip(const char *text, float x, float y)
+{
+    float w = MeasureUiText(text, TOOLTIP_FONT) + 16.0f, h = TOOLTIP_FONT + 12.0f;
+    if (x + w > GetScreenWidth() - 4)  x = GetScreenWidth() - 4 - w;
+    if (y + h > GetScreenHeight() - 4) y = GetScreenHeight() - 4 - h;
+    if (x < 4) x = 4;
+    Rectangle box = { x, y, w, h };
+    DrawRectangleRounded(box, 0.3f, 6, (Color){ 50, 52, 58, 240 });
+    DrawRectangleRoundedLinesEx(box, 0.3f, 6, 1.0f, COL_PANEL_BORDER);   // se distingue también en oscuro
+    DrawUiText(text, x + 8, y + 6, TOOLTIP_FONT, (Color){ 245, 245, 248, 255 });
 }

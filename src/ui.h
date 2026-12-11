@@ -18,17 +18,28 @@ void         UiDrawPanel(Rectangle r, Color fill, Color border, float radius);
 // (Los botones de cada pestaña los dibuja ribbon.c)
 void         UiDrawTopBar(Rectangle menu, Rectangle ribbon, int activeTab);
 
-// Pestaña del menú bajo el punto (0 Archivo, 1 Inicio, 2 Opciones) o -1
+// Pestaña del menú bajo el punto (0 Archivo, 1 Inicio, 2 Opciones, 3 Ayuda) o -1
 int          UiMenuTabAt(Rectangle menu, Vector2 point);
 void         UiDrawLeftPanel(Rectangle r);
-void         UiDrawDocArea(Rectangle tabs, Rectangle canvas, const char *fileName, bool saved);
+void         UiDrawCanvasArea(Rectangle canvas);   // fondo del lienzo
 ZoomControls UiStatusZoomControls(Rectangle statusBar);
 void         UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName,
                              const TextInput *zoomInput);
 
 // Aviso flotante en la parte de abajo del lienzo ("✓ Exportado: ..."). 'alpha' de 0 a 1
 // (para que se desvanezca al final)
-void         UiDrawToast(Rectangle canvas, const char *text, float alpha);
+// Aviso abajo en el lienzo: con ✓ verde si algo salió bien (guardado, exportado) o con
+// triángulo ámbar si no se pudo hacer (por ejemplo, ya hay 8 pestañas)
+typedef enum { TOAST_OK, TOAST_WARNING } ToastKind;
+void         UiDrawToast(Rectangle canvas, const char *text, ToastKind kind, float alpha);
+
+// Texto que no cabe en 'maxWidth': se corta con "..." (sin partir letras con tilde).
+// Si cabe, se copia tal cual
+void UiEllipsize(const char *text, int size, float maxWidth, char *out, size_t outSize);
+
+// Cuadro de ayuda (fondo oscuro, letra clara) con la esquina en (x, y); se mantiene dentro de
+// la ventana
+void UiDrawTooltip(const char *text, float x, float y);
 
 // ---------- Texto en varias líneas ----------
 // Una línea de un texto partido: apunta dentro del texto original (no termina en '\0')

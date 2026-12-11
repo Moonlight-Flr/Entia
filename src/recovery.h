@@ -6,37 +6,56 @@
 #include "history.h"
 #include "filestate.h"
 
-// Recuperación automática: mientras el diagrama tenga cambios sin guardar, después de cada
+// Recuperación automática: mientras un diagrama tenga cambios sin guardar, después de cada
 // cambio se escribe una copia en la carpeta "recuperacion" (nunca encima del archivo del
-// usuario). Al cerrar bien Entia, o en cuanto el diagrama vuelve a estar guardado, la copia
-// se borra. Si Entia se cierra de golpe, la copia se queda y, al volver a abrirlo, se ofrece
-// recuperarla.
+// usuario). Al cerrar bien su pestaña o Entia, o en cuanto el diagrama vuelve a estar
+// guardado, la copia se borra. Si Entia se cierra de golpe, las copias se quedan y, al volver
+// a abrirlo, se ofrece recuperarlas (cada una en su pestaña).
 //
 // Cada Entia abierto usa sus propios archivos y mantiene una marca de "en uso": así nunca
 // se ofrece recuperar la copia de otro Entia que esté abierto en ese momento.
+//
+// Nombres:  copia-<proceso>-<hora>-<n>.entia  (copia de la pestaña n)
+//           copia-<proceso>-<hora>.enuso      (marca de "en uso" de la sesión)
 
+// La sesión (una por Entia abierto)
 typedef struct {
-    bool  ready;                          // hay carpeta donde escribir
-    char  folder[PLATFORM_PATH_MAX - 128];   // ...\recuperacion\ (con separador al final)
-    char  backupPath[PLATFORM_PATH_MAX];  // copia de esta sesión
-    struct PlatformLock *lock;            // marca de "en uso" de esta sesión
-    int   backedState;                    // estado del historial de la última copia (-1: ninguna)
-    bool  hasBackup;                      // existe el archivo de copia
+    bool  ready;                              // hay carpeta donde escribir
+    char  folder[PLATFORM_PATH_MAX - 128];    // ...\recuperacion\ (con separador al final)
+    char  base[PLATFORM_PATH_MAX];            // ...\recuperacion\copia-<proceso>-<hora>
+    struct PlatformLock *lock;                // marca de "en uso" de esta sesión
+    int   nextCopy;                           // número para la siguiente pestaña
 } Recovery;
+
+// La copia de un diagrama (una por pestaña)
+typedef struct {
+    char  path[PLATFORM_PATH_MAX];
+    int   backedState;   // estado del historial de la última copia (-1: ninguna)
+    bool  hasBackup;     // existe el archivo de copia
+} RecoveryCopy;
 
 // Prepara la carpeta y la marca de esta sesión. Si no se puede, la recuperación queda
 // desactivada (Entia funciona igual, sin copias)
 void RecoveryInit(Recovery *r);
 
-// Busca copias de sesiones que terminaron mal y pregunta si se recupera alguna.
-// Si se recupera, la carga en 'doc' y deja en 'origin' la ruta del archivo original
-// (vacía si nunca se había guardado). Devuelve true si se ha recuperado un diagrama
-bool RecoveryOffer(Recovery *r, Document *doc, char *origin, int originSize);
+// Para cada pestaña nueva: le da un nombre de copia propio (aún no escribe nada)
+void RecoveryCopyInit(Recovery *r, RecoveryCopy *copy);
 
-// Llamar en cada fotograma (tras apuntar los cambios en el historial)
-void RecoveryUpdate(Recovery *r, const Document *doc, const History *history, const FileState *file);
+// Busca copias de sesiones que terminaron mal y pregunta, una a una, si se recuperan.
+// Por cada una que se acepta llama a 'open' con la copia y la ruta del archivo original
+// (vacía si nunca se había guardado); 'open' devuelve false si no la pudo abrir (por ejemplo,
+// porque ya no caben más pestañas: entonces la copia se conserva para otra vez).
+// Devuelve cuántas se han recuperado
+int  RecoveryOffer(Recovery *r, bool (*open)(const char *copyPath, const char *origin, void *user), void *user);
 
-// Al cerrar Entia bien: se borran la copia y la marca
+// Llamar en cada fotograma para cada pestaña (tras apuntar los cambios en su historial)
+void RecoveryUpdate(Recovery *r, RecoveryCopy *copy, const Document *doc, const History *history,
+                    const FileState *file);
+
+// Al cerrar una pestaña (o Entia) bien: se borra su copia
+void RecoveryCopyRemove(RecoveryCopy *copy);
+
+// Al cerrar Entia bien: se suelta (y borra) la marca de la sesión
 void RecoveryShutdown(Recovery *r);
 
 #endif

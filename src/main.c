@@ -28,6 +28,9 @@
 #include "help.h"
 #include "platform.h"
 #include "about.h"
+#include "doctabs.h"
+#include "docfile.h"
+#include "tabstrip.h"
 
 #define NOTICE_SECONDS        5.0    // tiempo que se ve el aviso tras guardar o exportar
 #define NOTICE_FADE           0.35   // segundos que tarda en aparecer y en desvanecerse
@@ -77,19 +80,6 @@ static void SettlePendingEdits(TextEditor *editor, Document *doc, History *histo
     HistoryTrack(history, doc);
 }
 
-// Tras abrir o crear un diagrama: historial nuevo, nada seleccionado ni a medias, hoja ajustada
-static void StartFreshSession(History *history, const Document *doc, Selection *sel,
-                              Placement *placement, ConnectTool *connectTool,
-                              CanvasView *view, Rectangle canvas)
-{
-    HistoryFree(history);
-    HistoryInit(history, doc);
-    SelClear(sel);
-    PlacementCancel(placement);
-    ConnectToolCancel(connectTool);
-    CanvasViewFit(view, canvas, PageGetSize(doc->page));
-}
-
 // Exportar: pregunta dónde (proponiendo el nombre del diagrama) y escribe el archivo.
 // 'pngWidth' = 0 para PDF. Devuelve el mensaje para la barra de estado
 static void ExportDiagram(const Document *doc, const FileState *file, int pngWidth,
@@ -129,6 +119,41 @@ static void UpdateWindowTitle(const char *name, bool dirty)
         SetWindowTitle(title);
         snprintf(current, sizeof current, "%s", title);
     }
+}
+
+// Al arrancar, cada diagrama recuperado se abre en su pestaña (la primera aprovecha la
+// "Sin título" vacía del principio)
+typedef struct { DocTabs *tabs; Recovery *recovery; } RecoveredTarget;
+
+static bool OpenRecoveredTab(const char *copyPath, const char *origin, void *user)
+{
+    RecoveredTarget *t   = user;
+    DocTab          *tab = DocTabIsPristine(DocTabsActive(t->tabs)) ? DocTabsActive(t->tabs)
+                                                                    : DocTabsAdd(t->tabs, t->recovery);
+    if (tab == NULL) return false;   // no caben más: la copia se ofrecerá otra vez
+    char error[256];
+    if (!DocFileLoad(&tab->doc, copyPath, error, sizeof error)) {
+        char problem[600];
+        snprintf(problem, sizeof problem, "No se ha podido recuperar la copia:\n%s", error);
+        PlatformShowError(problem);
+        return false;
+    }
+    DocTabRestart(tab);
+    snprintf(tab->file.path, sizeof tab->file.path, "%s", origin);
+    tab->file.savedState = -1;   // lo recuperado cuenta como "sin guardar"
+    return true;
+}
+
+// Antes de dejar la pestaña activa (cambiar a otra, cerrarla...): se termina lo que esté a
+// medias en ella (texto, colocación, conexión, arrastre) y se apunta el último cambio
+static void LeaveTab(DocTab *tab, TextEditor *editor, Placement *placement, ConnectTool *connectTool,
+                     SelectionTool *selectTool, TextInput *zoomInput)
+{
+    SettlePendingEdits(editor, &tab->doc, &tab->history);
+    PlacementCancel(placement);
+    ConnectToolCancel(connectTool);
+    SelectionToolInit(selectTool);
+    if (zoomInput->active) TextInputCancel(zoomInput);
 }
 
 // Abre la ventana de atajos (otra copia de Entia) o la cierra si ya está abierta
@@ -174,20 +199,11 @@ int main(int argc, char **argv)
     Settings  *prefs     = SettingsGet();
     int        activeTab = 1;            // 0 = Archivo, 1 = Inicio, 2 = Opciones, 3 = Ayuda
     Tool       tool      = TOOL_SELECT;
-    CanvasView view      = { 0 };
-
-    Document doc;
-    DocInit(&doc, PAGE_A4);
-
-    History history;
-    HistoryInit(&history, &doc);
 
     Placement placement;
     PlacementInit(&placement);
 
-    Selection     selection;
     SelectionTool selectTool;
-    SelInit(&selection);
     SelectionToolInit(&selectTool);
 
     TextEditor editor;
@@ -211,23 +227,26 @@ int main(int argc, char **argv)
     zoomInput.maxLength  = 3;
     zoomInput.digitsOnly = true;
 
-    // Archivo del diagrama (aún sin guardar)
-    FileState file;
-    FileStateReset(&file, &history);
-
-    // Recuperación automática: copia tras cada cambio sin guardar. Si la vez anterior Entia
-    // se cerró de golpe, se ofrece recuperar lo que no se guardó
+    // Recuperación automática: copia tras cada cambio sin guardar (una por pestaña)
     Recovery recovery;
     RecoveryInit(&recovery);
-    {
-        char origin[PLATFORM_PATH_MAX];
-        if (RecoveryOffer(&recovery, &doc, origin, sizeof origin)) {
-            HistoryFree(&history);
-            HistoryInit(&history, &doc);
-            snprintf(file.path, sizeof file.path, "%s", origin);
-            file.savedState = -1;   // lo recuperado cuenta como "sin guardar"
-        }
-    }
+
+    // Diagramas abiertos: uno por pestaña. Se empieza con una "Sin título" vacía y, si la vez
+    // anterior Entia se cerró de golpe, se ofrece recuperar lo que no se guardó
+    DocTabs tabs;
+    DocTabsInit(&tabs, &recovery);
+    RecoveredTarget recoveredTarget = { &tabs, &recovery };
+    RecoveryOffer(&recovery, OpenRecoveredTab, &recoveredTarget);
+
+    TabStrip strip;
+    TabStripInit(&strip);
+
+    // Peticiones que se atienden al principio del fotograma siguiente (abrir, cerrar...)
+    bool    wantNew = false, wantOpen = false;
+    DocTab *closing[DOC_TABS_MAX];   // pestañas por cerrar, en orden (se pregunta si hay cambios)
+    int     closingCount = 0;
+    bool    quitting     = false;    // al acabar de cerrarlas, se sale de Entia
+    DocTab *shownTab     = NULL;     // la que se dibujó en el fotograma anterior
 
     // Ventana de atajos (F1: otra copia de Entia, ver help.h) y ventana "Acerca de"
     PlatformProcess helpWindow = { 0 };
@@ -240,33 +259,151 @@ int main(int argc, char **argv)
     double lastEdgeClick  = -1.0;   // doble clic en el borde: ancho por defecto
 
     // Aviso temporal en la barra de estado (por ejemplo, "Exportado: ...")
-    char   notice[300] = "";
-    double noticeUntil = 0.0;
+    char      notice[300] = "";
+    double    noticeUntil = 0.0;
+    ToastKind noticeKind  = TOAST_OK;
 
-    // Al arrancar, la hoja entera se ajusta al espacio disponible
     Layout L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
-    CanvasViewFit(&view, L.canvas, PageGetSize(doc.page));
-    PageSize shownPage = doc.page;   // si la hoja cambia (Opciones, deshacer...), se reajusta la vista
 
     for (;;)
     {
-        // Cerrar la ventana (X): si hay cambios, se pregunta antes. "Cancelar" sigue en la app
+        // Cerrar la ventana (X): se pregunta por cada pestaña con cambios sin guardar (se
+        // muestra antes de preguntar). "Cancelar" en cualquiera de ellas sigue en la app
         if (WindowShouldClose()) {
-            SettlePendingEdits(&editor, &doc, &history);
-            if (FileStateConfirmDiscard(&file, &doc, &history)) break;
             AppCancelClose();
+            LeaveTab(DocTabsActive(&tabs), &editor, &placement, &connectTool, &selectTool, &zoomInput);
+            quitting     = true;
+            closingCount = 0;
+            for (int i = 0; i < tabs.count; i++)
+                if (FileStateIsDirty(&tabs.items[i]->file, &tabs.items[i]->history))
+                    closing[closingCount++] = tabs.items[i];
         }
 
         ThemeUpdate(GetFrameTime());   // transición entre modo claro y oscuro
 
         // ===== 1) Calcular zonas =====
         L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
-        Vector2      pageSize = PageGetSize(doc.page);
+        bool ctrlDown = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
+        bool keysFree = !zoomInput.active && !RibbonIsTyping(&ribbon);   // (no se escribe en un campo)
+
+        // ===== Pestañas: cambiar, abrir y cerrar (antes de usar el diagrama activo) =====
+        {
+            DocTab *before = DocTabsActive(&tabs);
+            int     target = tabs.active;
+
+            // Fila de pestañas: clic para cambiar, X o botón central para cerrar, + para abrir otra
+            TabStripAction tact = TabStripUpdate(&strip, L.docTabs, &tabs);
+            if (tact.kind == TABSTRIP_ACTIVATE) target = tact.index;
+            if (tact.kind == TABSTRIP_NEW)      wantNew = true;
+            if (tact.kind == TABSTRIP_CLOSE && closingCount < DOC_TABS_MAX && !quitting)
+                closing[closingCount++] = tabs.items[tact.index];
+
+            // Ctrl+Tab / Ctrl+Mayús+Tab: siguiente y anterior · Ctrl+W: cerrar la activa
+            if (ctrlDown && keysFree && (IsKeyPressed(KEY_TAB) || IsKeyPressedRepeat(KEY_TAB))) {
+                bool back = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+                target = (tabs.active + (back ? tabs.count - 1 : 1)) % tabs.count;
+            }
+            if (ctrlDown && keysFree && IsKeyPressed(KEY_W) && closingCount < DOC_TABS_MAX && !quitting)
+                closing[closingCount++] = before;
+
+            if (target != tabs.active) {
+                LeaveTab(before, &editor, &placement, &connectTool, &selectTool, &zoomInput);
+                DocTabsActivate(&tabs, target);
+            }
+
+            // Pestaña nueva (Ctrl+N, +, Archivo > Nuevo)
+            if (wantNew) {
+                wantNew = false;
+                LeaveTab(DocTabsActive(&tabs), &editor, &placement, &connectTool, &selectTool, &zoomInput);
+                if (DocTabsAdd(&tabs, &recovery) == NULL) {
+                    snprintf(notice, sizeof notice, "Máximo %d pestañas: cierra alguna para abrir otra", DOC_TABS_MAX);
+                    noticeUntil = GetTime() + NOTICE_SECONDS;
+                    noticeKind  = TOAST_WARNING;
+                }
+            }
+
+            // Abrir (Ctrl+O, Archivo > Abrir): en una pestaña nueva, o en la activa si es una
+            // "Sin título" sin tocar. Si ese archivo ya está abierto, solo se va a su pestaña
+            if (wantOpen) {
+                wantOpen = false;
+                DocTab *current = DocTabsActive(&tabs);
+                LeaveTab(current, &editor, &placement, &connectTool, &selectTool, &zoomInput);
+                char path[PLATFORM_PATH_MAX];
+                if (DocTabsFull(&tabs) && !DocTabIsPristine(current)) {
+                    snprintf(notice, sizeof notice, "Máximo %d pestañas: cierra alguna para abrir otra", DOC_TABS_MAX);
+                    noticeUntil = GetTime() + NOTICE_SECONDS;
+                    noticeKind  = TOAST_WARNING;
+                } else if (PlatformOpenDialog(path, sizeof path)) {
+                    int open = DocTabsFindPath(&tabs, path);
+                    if (open >= 0) {
+                        DocTabsActivate(&tabs, open);
+                    } else {
+                        bool    reuse = DocTabIsPristine(current);
+                        DocTab *tab   = reuse ? current : DocTabsAdd(&tabs, &recovery);
+                        if (tab != NULL && FileStateLoad(&tab->file, &tab->doc, path)) {
+                            DocTabRestart(tab);
+                            FileStateOpened(&tab->file, &tab->history);
+                        } else if (tab != NULL && !reuse) {
+                            DocTabsClose(&tabs, tabs.active, &recovery);   // no se pudo: fuera la pestaña
+                        }
+                    }
+                }
+            }
+
+            // Cerrar pestañas: si tienen cambios, primero se muestran y luego se pregunta
+            while (closingCount > 0) {
+                int index = -1;
+                for (int i = 0; i < tabs.count; i++) if (tabs.items[i] == closing[0]) index = i;
+                if (index < 0) {   // ya no existe
+                    memmove(closing, closing + 1, (size_t)(--closingCount) * sizeof closing[0]);
+                    continue;
+                }
+                DocTab *tab = tabs.items[index];
+                if (index == tabs.active)
+                    LeaveTab(tab, &editor, &placement, &connectTool, &selectTool, &zoomInput);
+                if (FileStateIsDirty(&tab->file, &tab->history)) {
+                    // Que se vea antes de preguntar: se pasa a ella y se pregunta en el siguiente fotograma
+                    if (index != tabs.active) {
+                        LeaveTab(DocTabsActive(&tabs), &editor, &placement, &connectTool, &selectTool, &zoomInput);
+                        DocTabsActivate(&tabs, index);
+                        break;
+                    }
+                    if (shownTab != tab) break;
+                    char name[256];
+                    DocTabName(tab, name, sizeof name);
+                    if (!FileStateConfirmDiscard(&tab->file, &tab->doc, &tab->history, name)) {
+                        closingCount = 0;   // "Cancelar": no se cierra nada más (ni Entia)
+                        quitting     = false;
+                        break;
+                    }
+                }
+                memmove(closing, closing + 1, (size_t)(--closingCount) * sizeof closing[0]);
+                if (!quitting) DocTabsClose(&tabs, index, &recovery);   // (al salir, se liberan al final)
+            }
+            if (quitting && closingCount == 0) break;   // todo guardado o descartado: salir
+        }
+
+        // El diagrama de la pestaña activa (todo lo de abajo trabaja con él)
+        DocTab     *tab       = DocTabsActive(&tabs);
+        Document   *doc       = &tab->doc;
+        History    *history   = &tab->history;
+        Selection  *selection = &tab->selection;
+        FileState  *file      = &tab->file;
+        CanvasView *view      = &tab->view;
+        if (tab != shownTab) lastClickId = -1;   // un doble clic no vale entre dos pestañas
+
+        // Recién abierta o creada: la hoja entera se ajusta al espacio disponible
+        if (tab->needsFit) {
+            tab->needsFit  = false;
+            tab->shownPage = doc->page;
+            CanvasViewFit(view, L.canvas, PageGetSize(doc->page));
+        }
+        Vector2      pageSize = PageGetSize(doc->page);
         Vector2      mouse    = GetMousePosition();
         bool         ctrl     = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
         ZoomControls zc       = UiStatusZoomControls(L.statusBar);
 
-        Vector2      world    = GetScreenToWorld2D(mouse, CanvasViewCamera(&view, L.canvas));
+        Vector2      world    = GetScreenToWorld2D(mouse, CanvasViewCamera(view, L.canvas));
         bool         overCanvas = CheckCollisionPointRec(mouse, L.canvas);
 
         // F1: abrir o cerrar la ventana de atajos
@@ -278,14 +415,14 @@ int main(int argc, char **argv)
         // ===== 2) Entrada =====
         // Escritura del porcentaje de zoom
         if (zoomInput.active && TextInputUpdate(&zoomInput) == TEXTINPUT_CONFIRMED && zoomInput.length > 0)
-            CanvasViewSetZoom(&view, L.canvas, (float)atoi(zoomInput.buffer) / 100.0f);
+            CanvasViewSetZoom(view, L.canvas, (float)atoi(zoomInput.buffer) / 100.0f);
 
         // Escritura del texto de un símbolo
-        if (editor.active) TextEditorUpdate(&editor, &doc);
+        if (editor.active) TextEditorUpdate(&editor, doc);
 
         // Enter o F2 con un símbolo o una conexión seleccionados: empezar a escribir
-        if (!typing && selection.count == 1 && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_F2)))
-            TextEditorBegin(&editor, &doc, selection.ids[0]);
+        if (!typing && selection->count == 1 && (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_F2)))
+            TextEditorBegin(&editor, doc, selection->ids[0]);
 
         // Atajos de herramienta (cambiar de herramienta cancela la colocación o conexión en curso)
         if (!typing && !ctrl && (IsKeyPressed(KEY_H) || IsKeyPressed(KEY_C))) {
@@ -298,7 +435,7 @@ int main(int argc, char **argv)
         if (!typing && IsKeyPressed(KEY_ESCAPE)) {
             if (PlacementIsActive(&placement))       PlacementCancel(&placement);
             else if (ConnectToolIsArmed(&connectTool)) ConnectToolEscape(&connectTool);
-            else                                     SelClear(&selection);
+            else                                     SelClear(selection);
         }
 
         // Ctrl+Z: deshacer  ·  Ctrl+Y o Ctrl+Mayús+Z: rehacer (manteniendo pulsado se repite)
@@ -307,13 +444,13 @@ int main(int argc, char **argv)
             bool keyZ  = IsKeyPressed(KEY_Z) || IsKeyPressedRepeat(KEY_Z);
             bool keyY  = IsKeyPressed(KEY_Y) || IsKeyPressedRepeat(KEY_Y);
             bool done  = false;
-            if (keyZ && !shift)        done = HistoryUndo(&history, &doc);
-            else if (keyY || keyZ)     done = HistoryRedo(&history, &doc);
-            if (done) SelPrune(&selection, &doc);   // quitar de la selección lo que ya no existe
+            if (keyZ && !shift)        done = HistoryUndo(history, doc);
+            else if (keyY || keyZ)     done = HistoryRedo(history, doc);
+            if (done) SelPrune(selection, doc);   // quitar de la selección lo que ya no existe
         }
 
         // O: modo ortogonal (solo tramos horizontales y verticales) en las conexiones seleccionadas
-        if (!typing && !ctrl && IsKeyPressed(KEY_O)) SelToggleOrthogonal(&selection, &doc);
+        if (!typing && !ctrl && IsKeyPressed(KEY_O)) SelToggleOrthogonal(selection, doc);
 
         // I: activar o desactivar el imán (guías de alineación y ángulos rectos)
         if (!typing && !ctrl && IsKeyPressed(KEY_I)) SettingsGet()->magnet = !SettingsGet()->magnet;
@@ -323,16 +460,16 @@ int main(int argc, char **argv)
 
         // Ctrl+C copiar · Ctrl+X cortar · Ctrl+V pegar · Ctrl+D duplicar
         // (mientras se escribe, Ctrl+C/X/V son del texto: los gestiona el editor)
-        if (!typing && ctrl && IsKeyPressed(KEY_C)) ClipboardCopy(&clipboard, &selection, &doc);
-        if (!typing && ctrl && IsKeyPressed(KEY_X) && ClipboardCopy(&clipboard, &selection, &doc))
-            SelDelete(&selection, &doc);
+        if (!typing && ctrl && IsKeyPressed(KEY_C)) ClipboardCopy(&clipboard, selection, doc);
+        if (!typing && ctrl && IsKeyPressed(KEY_X) && ClipboardCopy(&clipboard, selection, doc))
+            SelDelete(selection, doc);
         if (!typing && ctrl && (IsKeyPressed(KEY_V) || IsKeyPressedRepeat(KEY_V)))
-            ClipboardPaste(&clipboard, &doc, &selection);
-        if (!typing && ctrl && IsKeyPressed(KEY_D)) SelDuplicate(&selection, &doc);
+            ClipboardPaste(&clipboard, doc, selection);
+        if (!typing && ctrl && IsKeyPressed(KEY_D)) SelDuplicate(selection, doc);
 
         // Supr: borrar los seleccionados  ·  Ctrl+A: seleccionar todo
-        if (!typing && IsKeyPressed(KEY_DELETE)) SelDelete(&selection, &doc);
-        if (!typing && ctrl && IsKeyPressed(KEY_A)) SelSelectAll(&selection, &doc);
+        if (!typing && IsKeyPressed(KEY_DELETE)) SelDelete(selection, doc);
+        if (!typing && ctrl && IsKeyPressed(KEY_A)) SelSelectAll(selection, doc);
 
         // Archivo: Ctrl+N nuevo · Ctrl+O abrir · Ctrl+S guardar · Ctrl+Mayús+S guardar como.
         // (Funcionan también mientras se escribe en un símbolo: el texto se termina antes)
@@ -347,8 +484,8 @@ int main(int argc, char **argv)
 
         // Pestañas del menú (Archivo / Inicio / Opciones / Ayuda)
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
-            int tab = UiMenuTabAt(L.menuBar, mouse);
-            if (tab >= 0) activeTab = tab;
+            int menuTab = UiMenuTabAt(L.menuBar, mouse);
+            if (menuTab >= 0) activeTab = menuTab;
         }
 
         // Borde derecho del panel de símbolos: arrastrarlo cambia su ancho (doble clic: el de siempre)
@@ -373,11 +510,11 @@ int main(int argc, char **argv)
         if (prefs->panelWidth != (int)L.leftPanel.width) {   // las zonas cambian en este mismo fotograma
             L          = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
             overCanvas = CheckCollisionPointRec(mouse, L.canvas);
-            world      = GetScreenToWorld2D(mouse, CanvasViewCamera(&view, L.canvas));
+            world      = GetScreenToWorld2D(mouse, CanvasViewCamera(view, L.canvas));
         }
 
         // Botones de la pestaña activa
-        RibbonState ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard, PlatformProcessRunning(&helpWindow));
+        RibbonState ribbonState = MakeRibbonState(history, tool, selection, doc, &clipboard, PlatformProcessRunning(&helpWindow));
 
         {
             RibbonAction act = RibbonUpdate(&ribbon, L.ribbon, activeTab, &ribbonState);
@@ -385,9 +522,9 @@ int main(int argc, char **argv)
             switch (act.item) {
                 case RB_UNDO:
                 case RB_REDO:
-                    if (editor.active) TextEditorCommit(&editor, &doc);
-                    if ((act.item == RB_UNDO) ? HistoryUndo(&history, &doc) : HistoryRedo(&history, &doc))
-                        SelPrune(&selection, &doc);
+                    if (editor.active) TextEditorCommit(&editor, doc);
+                    if ((act.item == RB_UNDO) ? HistoryUndo(history, doc) : HistoryRedo(history, doc))
+                        SelPrune(selection, doc);
                     break;
                 case RB_SELECT:
                 case RB_HAND:
@@ -395,23 +532,23 @@ int main(int argc, char **argv)
                     PlacementCancel(&placement);
                     ConnectToolCancel(&connectTool);
                     break;
-                case RB_PASTE:      ClipboardPaste(&clipboard, &doc, &selection); break;
-                case RB_CUT:        if (ClipboardCopy(&clipboard, &selection, &doc)) SelDelete(&selection, &doc); break;
-                case RB_COPY:       ClipboardCopy(&clipboard, &selection, &doc); break;
-                case RB_DUPLICATE:  SelDuplicate(&selection, &doc); break;
-                case RB_DELETE:     SelDelete(&selection, &doc); break;
-                case RB_FONT_MINUS: SelSetFontSize(&selection, &doc, 0.0f, -1.0f); break;
-                case RB_FONT_PLUS:  SelSetFontSize(&selection, &doc, 0.0f, +1.0f); break;
-                case RB_FONT_FIELD: SelSetFontSize(&selection, &doc, act.value, 0.0f); break;
-                case RB_FONT_ALL:   DocSetAllFontSize(&doc, ribbonState.info.fontSize); break;
-                case RB_WIDTH_FIELD:  SelSetSize(&selection, &doc, PageMmToUnits(act.value), 0.0f); break;
-                case RB_HEIGHT_FIELD: SelSetSize(&selection, &doc, 0.0f, PageMmToUnits(act.value)); break;
-                case RB_SAME_SIZE:    SelEqualizeSize(&selection, &doc); break;
-                case RB_UL_SOLID:   SelToggleUnderline(&selection, &doc, UNDERLINE_SOLID);  break;
-                case RB_UL_DASHED:  SelToggleUnderline(&selection, &doc, UNDERLINE_DASHED); break;
-                case RB_DOUBLE:     SelToggleDoubleLine(&selection, &doc); break;
-                case RB_ARROW:      SelToggleArrow(&selection, &doc); break;
-                case RB_ORTHO:      SelToggleOrthogonal(&selection, &doc); break;
+                case RB_PASTE:      ClipboardPaste(&clipboard, doc, selection); break;
+                case RB_CUT:        if (ClipboardCopy(&clipboard, selection, doc)) SelDelete(selection, doc); break;
+                case RB_COPY:       ClipboardCopy(&clipboard, selection, doc); break;
+                case RB_DUPLICATE:  SelDuplicate(selection, doc); break;
+                case RB_DELETE:     SelDelete(selection, doc); break;
+                case RB_FONT_MINUS: SelSetFontSize(selection, doc, 0.0f, -1.0f); break;
+                case RB_FONT_PLUS:  SelSetFontSize(selection, doc, 0.0f, +1.0f); break;
+                case RB_FONT_FIELD: SelSetFontSize(selection, doc, act.value, 0.0f); break;
+                case RB_FONT_ALL:   DocSetAllFontSize(doc, ribbonState.info.fontSize); break;
+                case RB_WIDTH_FIELD:  SelSetSize(selection, doc, PageMmToUnits(act.value), 0.0f); break;
+                case RB_HEIGHT_FIELD: SelSetSize(selection, doc, 0.0f, PageMmToUnits(act.value)); break;
+                case RB_SAME_SIZE:    SelEqualizeSize(selection, doc); break;
+                case RB_UL_SOLID:   SelToggleUnderline(selection, doc, UNDERLINE_SOLID);  break;
+                case RB_UL_DASHED:  SelToggleUnderline(selection, doc, UNDERLINE_DASHED); break;
+                case RB_DOUBLE:     SelToggleDoubleLine(selection, doc); break;
+                case RB_ARROW:      SelToggleArrow(selection, doc); break;
+                case RB_ORTHO:      SelToggleOrthogonal(selection, doc); break;
                 case RB_GRID:       SettingsGet()->grid       = !SettingsGet()->grid;       break;
                 case RB_MAGNET:     SettingsGet()->magnet     = !SettingsGet()->magnet;     break;
                 case RB_SHRINK:     SettingsGet()->shrinkText = !SettingsGet()->shrinkText; break;
@@ -419,7 +556,7 @@ int main(int argc, char **argv)
                 case RB_PAGE_A4:
                 case RB_PAGE_A3: {   // se puede deshacer; lo que quedaría fuera se mete en la hoja
                     PageSize page = (act.item == RB_PAGE_A5) ? PAGE_A5 : (act.item == RB_PAGE_A4) ? PAGE_A4 : PAGE_A3;
-                    if (page != doc.page) DocSetPage(&doc, page);
+                    if (page != doc->page) DocSetPage(doc, page);
                     break;
                 }
                 case RB_ARROW_OPEN:   prefs->closedArrow = false; break;
@@ -437,15 +574,16 @@ int main(int argc, char **argv)
 
         // Acciones de archivo (de la pestaña Archivo o de los atajos)
         if (fileAction != RB_NONE) {
-            SettlePendingEdits(&editor, &doc, &history);
+            SettlePendingEdits(&editor, doc, history);
             switch (fileAction) {
                 case RB_SAVE:
                 case RB_SAVE_AS:
-                    if (FileStateSave(&file, &doc, &history, fileAction == RB_SAVE_AS)) {
+                    if (FileStateSave(file, doc, history, fileAction == RB_SAVE_AS)) {
                         char name[256];
-                        FileStateName(&file, name, sizeof name);
+                        FileStateName(file, name, sizeof name);
                         snprintf(notice, sizeof notice, "Guardado: %.250s.entia", name);
                         noticeUntil = GetTime() + NOTICE_SECONDS;
+                        noticeKind  = TOAST_OK;
                     }
                     break;
                 case RB_EXPORT_PDF:
@@ -456,39 +594,27 @@ int main(int argc, char **argv)
                               : (fileAction == RB_PNG_FULLHD) ? EXPORT_PNG_FULLHD
                               : (fileAction == RB_PNG_2K)     ? EXPORT_PNG_2K : 0;
                     notice[0] = '\0';
-                    ExportDiagram(&doc, &file, width, notice, sizeof notice);
-                    if (notice[0] != '\0') noticeUntil = GetTime() + NOTICE_SECONDS;
+                    ExportDiagram(doc, file, width, notice, sizeof notice);
+                    if (notice[0] != '\0') { noticeUntil = GetTime() + NOTICE_SECONDS; noticeKind = TOAST_OK; }
                     break;
                 }
-                case RB_NEW:
-                    if (FileStateConfirmDiscard(&file, &doc, &history)) {
-                        DocFree(&doc);
-                        DocInit(&doc, PAGE_A4);
-                        StartFreshSession(&history, &doc, &selection, &placement, &connectTool, &view, L.canvas);
-                        FileStateReset(&file, &history);
-                    }
-                    break;
-                case RB_OPEN:
-                    if (FileStateConfirmDiscard(&file, &doc, &history) && FileStateOpen(&file, &doc)) {
-                        StartFreshSession(&history, &doc, &selection, &placement, &connectTool, &view, L.canvas);
-                        FileStateOpened(&file, &history);
-                    }
-                    break;
+                case RB_NEW:  wantNew  = true; break;   // pestaña nueva: al principio del
+                case RB_OPEN: wantOpen = true; break;   // fotograma siguiente
                 default: break;
             }
-            pageSize = PageGetSize(doc.page);
+            pageSize = PageGetSize(doc->page);
         }
 
         // La hoja ha cambiado de tamaño (Opciones, deshacer, abrir...): se ve entera otra vez
-        if (doc.page != shownPage) {
-            shownPage = doc.page;
-            pageSize  = PageGetSize(doc.page);
-            CanvasViewFit(&view, L.canvas, pageSize);
+        if (doc->page != tab->shownPage) {
+            tab->shownPage = doc->page;
+            pageSize  = PageGetSize(doc->page);
+            CanvasViewFit(view, L.canvas, pageSize);
         }
 
         // Ctrl+0: ajustar la hoja a la ventana
         if (ctrl && (IsKeyPressed(KEY_ZERO) || IsKeyPressed(KEY_KP_0)))
-            CanvasViewFit(&view, L.canvas, pageSize);
+            CanvasViewFit(view, L.canvas, pageSize);
 
         // Clics en el control de zoom de la barra inferior
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -496,12 +622,12 @@ int main(int argc, char **argv)
             if (zoomInput.active && !CheckCollisionPointRec(mouse, zc.label))
                 TextInputCancel(&zoomInput);
 
-            if      (CheckCollisionPointRec(mouse, zc.fit))   CanvasViewFit(&view, L.canvas, pageSize);
-            else if (CheckCollisionPointRec(mouse, zc.minus)) CanvasViewZoomStep(&view, L.canvas, -1);
-            else if (CheckCollisionPointRec(mouse, zc.plus))  CanvasViewZoomStep(&view, L.canvas, +1);
+            if      (CheckCollisionPointRec(mouse, zc.fit))   CanvasViewFit(view, L.canvas, pageSize);
+            else if (CheckCollisionPointRec(mouse, zc.minus)) CanvasViewZoomStep(view, L.canvas, -1);
+            else if (CheckCollisionPointRec(mouse, zc.plus))  CanvasViewZoomStep(view, L.canvas, +1);
             else if (CheckCollisionPointRec(mouse, zc.label) && !zoomInput.active) {
                 char current[8];
-                snprintf(current, sizeof current, "%d", CanvasViewZoomPercent(&view));
+                snprintf(current, sizeof current, "%d", CanvasViewZoomPercent(view));
                 TextInputBegin(&zoomInput, current);
             }
         }
@@ -514,29 +640,29 @@ int main(int argc, char **argv)
         bool clickConsumed = false;
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
             if (editor.active) {
-                if (overCanvas && TextEditorIsOverShape(&editor, &doc, world)) {
-                    TextEditorClickAt(&editor, &doc, world);   // clic dentro: mover el cursor ahí
+                if (overCanvas && TextEditorIsOverShape(&editor, doc, world)) {
+                    TextEditorClickAt(&editor, doc, world);   // clic dentro: mover el cursor ahí
                     clickConsumed = true;
                 } else {
-                    TextEditorCommit(&editor, &doc);           // clic fuera: terminar
+                    TextEditorCommit(&editor, doc);           // clic fuera: terminar
                 }
             } else if (overCanvas && tool == TOOL_SELECT && !PlacementIsActive(&placement) &&
                        !ConnectToolIsArmed(&connectTool)) {
                 // (sobre un punto de la selección, el clic es para la herramienta)
                 // Lo que hay bajo el ratón: etiqueta (está encima), símbolo o línea de una conexión
                 int id = -1;
-                if (!SelectionToolOverHandle(&selection, &doc, L.canvas, &view)) {
-                    int label = DocHitTestLabel(&doc, world);
-                    int index = (label < 0) ? DocHitTest(&doc, world) : -1;
+                if (!SelectionToolOverHandle(selection, doc, L.canvas, view)) {
+                    int label = DocHitTestLabel(doc, world);
+                    int index = (label < 0) ? DocHitTest(doc, world) : -1;
                     int conn  = (label < 0 && index < 0)
-                              ? DocHitTestConnection(&doc, world, CONN_DOUBLE_CLICK_HIT / view.zoom) : -1;
-                    if (label >= 0)      id = doc.conns[label].id;
-                    else if (index >= 0) id = doc.shapes[index].id;
-                    else if (conn >= 0)  id = doc.conns[conn].id;
+                              ? DocHitTestConnection(doc, world, CONN_DOUBLE_CLICK_HIT / view->zoom) : -1;
+                    if (label >= 0)      id = doc->conns[label].id;
+                    else if (index >= 0) id = doc->shapes[index].id;
+                    else if (conn >= 0)  id = doc->conns[conn].id;
                 }
                 if (id >= 0 && id == lastClickId && GetTime() - lastClickTime < 0.4) {
-                    SelSetSingle(&selection, id);
-                    clickConsumed = TextEditorBegin(&editor, &doc, id);
+                    SelSetSingle(selection, id);
+                    clickConsumed = TextEditorBegin(&editor, doc, id);
                     lastClickId   = -1;
                 } else {
                     lastClickId   = id;
@@ -546,7 +672,7 @@ int main(int argc, char **argv)
         }
 
         // Seleccionar texto arrastrando el ratón (tras pulsar dentro del texto que se edita)
-        if (editor.active) TextEditorMouseUpdate(&editor, &doc, world);
+        if (editor.active) TextEditorMouseUpdate(&editor, doc, world);
 
         // Panel: desplazamiento con la rueda si no cabe todo
         PaletteUpdate(L.leftPanel);
@@ -554,14 +680,14 @@ int main(int argc, char **argv)
         // Colocar símbolos desde el panel (al elegir uno se vuelve a la herramienta cursor).
         // El símbolo recién colocado queda seleccionado
         bool wasPlacing = PlacementIsActive(&placement);
-        bool placed = PlacementUpdate(&placement, L.leftPanel, L.canvas, &view, &doc);
-        if (placed) SelSetSingle(&selection, doc.shapes[doc.count - 1].id);
+        bool placed = PlacementUpdate(&placement, L.leftPanel, L.canvas, view, doc);
+        if (placed) SelSetSingle(selection, doc->shapes[doc->count - 1].id);
 
         // Crear conexiones (el tipo elegido en el panel sigue activo hasta pulsar Esc o C).
         // La conexión recién creada queda seleccionada
         bool wasConnecting = ConnectToolIsArmed(&connectTool);
-        int  connected = ConnectToolUpdate(&connectTool, L.leftPanel, L.canvas, &view, &doc);
-        if (connected >= 0) SelSetSingle(&selection, connected);
+        int  connected = ConnectToolUpdate(&connectTool, L.leftPanel, L.canvas, view, doc);
+        if (connected >= 0) SelSetSingle(selection, connected);
 
         // Elegir una figura cancela la conexión, y al revés
         if (!wasConnecting && ConnectToolIsArmed(&connectTool)) PlacementCancel(&placement);
@@ -571,33 +697,35 @@ int main(int argc, char **argv)
         // Seleccionar y mover (solo con el cursor, sin colocar, conectar ni escribir)
         if (!placed && !clickConsumed && !editor.active && !PlacementIsActive(&placement) &&
             !ConnectToolIsArmed(&connectTool) && tool == TOOL_SELECT)
-            SelectionToolUpdate(&selectTool, &selection, &doc, L.canvas, &view);
+            SelectionToolUpdate(&selectTool, selection, doc, L.canvas, view);
 
         // Lienzo: rueda, touchpad y arrastre
-        CanvasViewUpdate(&view, L.canvas, pageSize, tool);
+        CanvasViewUpdate(view, L.canvas, pageSize, tool);
 
         // Historial: cuando no hay nada a medias (ratón suelto, sin escribir), se guarda
         // el estado si ha cambiado. Así un arrastre o una edición de texto cuentan como un solo paso
         if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !editor.active)
-            HistoryTrack(&history, &doc);
+            HistoryTrack(history, doc);
 
         // Preferencias: se guardan en entia.cfg en cuanto cambian (al soltar el ratón, no a cada paso)
         if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && SettingsChanged()) SettingsSave();
 
         // Copia de recuperación tras cada cambio (o se borra si ya está todo guardado)
-        RecoveryUpdate(&recovery, &doc, &history, &file);
+        for (int i = 0; i < tabs.count; i++)
+            RecoveryUpdate(&recovery, &tabs.items[i]->recovery, &tabs.items[i]->doc,
+                           &tabs.items[i]->history, &tabs.items[i]->file);
 
         // Cursor del ratón según lo que se esté haciendo
         int cursor = MOUSE_CURSOR_DEFAULT;
         if (resizingPanel || (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && OverPanelEdge(L.leftPanel, mouse)))
             cursor = MOUSE_CURSOR_RESIZE_EW;
-        else if (view.panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
+        else if (view->panning || (tool == TOOL_HAND && overCanvas))  cursor = MOUSE_CURSOR_RESIZE_ALL;
         else if (PlacementIsActive(&placement) && overCanvas)  cursor = MOUSE_CURSOR_CROSSHAIR;
         else if (ConnectToolIsArmed(&connectTool) && overCanvas) cursor = MOUSE_CURSOR_CROSSHAIR;
-        else if (editor.active && overCanvas && TextEditorIsOverShape(&editor, &doc, world))
+        else if (editor.active && overCanvas && TextEditorIsOverShape(&editor, doc, world))
             cursor = MOUSE_CURSOR_IBEAM;
         else if (tool == TOOL_SELECT) {
-            int c = SelectionToolCursor(&selectTool, &selection, &doc, L.canvas, &view);
+            int c = SelectionToolCursor(&selectTool, selection, doc, L.canvas, view);
             if (c >= 0) cursor = c;
         }
         SetCursorIfChanged(cursor);
@@ -618,14 +746,14 @@ int main(int argc, char **argv)
         else if (PlacementIsActive(&placement))
             snprintf(status, sizeof status, "Colocando: %s  ·  clic en la hoja (Esc para cancelar)",
                      PlacementTypeName(&placement));
-        else if (selection.count == 1 && DocFindConnectionById(&doc, selection.ids[0]) >= 0)
+        else if (selection->count == 1 && DocFindConnectionById(doc, selection->ids[0]) >= 0)
             snprintf(status, sizeof status,
                      "Conexión  ·  Doble clic o Enter: etiqueta  ·  Arrastra la línea para moverla, el rombo central para doblarla o los extremos  ·  Doble clic en un punto lo quita  ·  O: ortogonal");
-        else if (selection.count == 1)
+        else if (selection->count == 1)
             snprintf(status, sizeof status, "1 elemento seleccionado  ·  Doble clic o Enter para escribir  ·  Ctrl al redimensionar: desde el centro  ·  Supr para borrar");
-        else if (selection.count > 1)
+        else if (selection->count > 1)
             snprintf(status, sizeof status, "%d elementos seleccionados  ·  Supr para borrar",
-                     selection.count);
+                     selection->count);
         else
             snprintf(status, sizeof status,
                      "Herramienta: %s  ·  Imán: %s (I)  ·  Rejilla: %s (G)  ·  Alt al arrastrar los anula  ·  Ctrl+Z deshacer  ·  Ctrl+Y rehacer",
@@ -633,13 +761,13 @@ int main(int argc, char **argv)
                      SettingsGet()->magnet ? "sí" : "no", SettingsGet()->grid ? "sí" : "no");
 
         // La barra se dibuja con el estado ya actualizado (tras deshacer, borrar...)
-        ribbonState = MakeRibbonState(&history, tool, &selection, &doc, &clipboard, PlatformProcessRunning(&helpWindow));
+        ribbonState = MakeRibbonState(history, tool, selection, doc, &clipboard, PlatformProcessRunning(&helpWindow));
 
-        // Nombre del diagrama: en el título de la ventana y en su pestaña (rojo con * si hay
-        // cambios sin guardar, verde si está guardado)
+        // Nombre del diagrama activo en el título de la ventana (con * si hay cambios sin guardar;
+        // en las pestañas, rojo si hay cambios y verde si está guardado)
         char docName[256];
-        FileStateName(&file, docName, sizeof docName);
-        bool dirty = FileStateIsDirty(&file, &history);
+        DocTabName(tab, docName, sizeof docName);
+        bool dirty = FileStateIsDirty(file, history);
         UpdateWindowTitle(docName, dirty);
 
         // ===== 3) Dibujar =====
@@ -651,26 +779,29 @@ int main(int argc, char **argv)
             PaletteDraw(L.leftPanel, ConnectToolIsArmed(&connectTool)
                                      ? ConnectToolHighlightIndex(&connectTool)
                                      : PlacementHighlightIndex(&placement));
-            UiDrawDocArea(L.docTabs, L.canvas, docName, !dirty);
-            CanvasDraw(&view, L.canvas, &doc);
-            SelectionToolDraw(&selectTool, &selection, &doc, L.canvas, &view);
-            TextEditorDraw(&editor, &doc, L.canvas, &view);
-            ConnectToolDraw(&connectTool, L.canvas, &view, &doc);
-            UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(&view), status, &zoomInput);
-            PlacementDrawPreview(&placement, L.canvas, &view, &doc);   // encima de todo
+            UiDrawCanvasArea(L.canvas);
+            TabStripDraw(&strip, &tabs);
+            CanvasDraw(view, L.canvas, doc);
+            SelectionToolDraw(&selectTool, selection, doc, L.canvas, view);
+            TextEditorDraw(&editor, doc, L.canvas, view);
+            ConnectToolDraw(&connectTool, L.canvas, view, doc);
+            UiDrawStatusBar(L.statusBar, CanvasViewZoomPercent(view), status, &zoomInput);
+            PlacementDrawPreview(&placement, L.canvas, view, doc);   // encima de todo
             // Aviso de "Guardado" o "Exportado": aparece y se desvanece suavemente
             double left = noticeUntil - GetTime(), shown = NOTICE_SECONDS - left;
             if (left > 0.0) {
                 double fadeIn  = (shown < NOTICE_FADE) ? shown / NOTICE_FADE : 1.0;
                 double fadeOut = (left  < NOTICE_FADE) ? left  / NOTICE_FADE : 1.0;
-                UiDrawToast(L.canvas, notice, (float)((fadeIn < fadeOut) ? fadeIn : fadeOut));
+                UiDrawToast(L.canvas, notice, noticeKind, (float)((fadeIn < fadeOut) ? fadeIn : fadeOut));
             }
 
             RibbonDrawTooltip(&ribbon);   // encima de todo
+            TabStripDrawTooltip(&strip, &tabs);
 
             ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado
             if (showAbout) aboutBackground = AboutCaptureBackground();   // el fotograma, para verlo detrás
         EndDrawing();
+        shownTab = tab;   // (para cerrar una pestaña con cambios: se pregunta cuando ya se ve)
 
         // Acerca de: ventana modal con su propio bucle (vuelve al cerrarla)
         if (showAbout) {
@@ -682,11 +813,9 @@ int main(int argc, char **argv)
 
     if (SettingsChanged()) SettingsSave();
     PlatformProcessKill(&helpWindow);   // la ventana de atajos se cierra con Entia
-    RecoveryShutdown(&recovery);   // cierre normal: la copia ya no hace falta
+    DocTabsFree(&tabs);            // cierre normal: también borra las copias de recuperación
+    RecoveryShutdown(&recovery);
     ClipboardFree(&clipboard);
-    HistoryFree(&history);
-    SelFree(&selection);
-    DocFree(&doc);
     FontsUnload();
     CloseWindow();
     return 0;

@@ -114,19 +114,9 @@ static void DrawFittedName(const char *name, float x, Rectangle row, Color col)
     float room = row.x + row.width - 6.0f - x;
     int   fs   = 14;
     while (fs > 12 && MeasureUiText(name, fs) > room) fs--;
-    if (MeasureUiText(name, fs) <= room) {
-        DrawUiText(name, x, row.y + (row.height - fs) / 2, fs, col);
-        return;
-    }
-    char cut[64];
-    int  len = (int)strlen(name);
-    if (len > (int)sizeof cut - 4) len = (int)sizeof cut - 4;
-    for (; len > 0; len--) {
-        while (len > 0 && (name[len] & 0xC0) == 0x80) len--;   // no partir una letra con tilde
-        snprintf(cut, sizeof cut, "%.*s...", len, name);
-        if (MeasureUiText(cut, fs) <= room) break;
-    }
-    DrawUiText(cut, x, row.y + (row.height - fs) / 2, fs, col);
+    char fitted[64];
+    UiEllipsize(name, fs, room, fitted, sizeof fitted);
+    DrawUiText(fitted, x, row.y + (row.height - fs) / 2, fs, col);
 }
 
 void PaletteDraw(Rectangle panel, int activeIndex)

@@ -4,7 +4,7 @@ Lista de trabajo con todos los atajos que tiene la app (o que tenemos reservados
 Sirve para no repetir ni pisar ninguno. La ventana de atajos de la app (F1) muestra lo mismo:
 si se cambia algo aquí, hay que cambiarlo también en `src/help.c` (tabla SECTIONS).
 
-Última actualización: paso 16 (Ayuda).
+Última actualización: paso 17 (pestañas).
 
 ---
 
@@ -12,11 +12,20 @@ si se cambia algo aquí, hay que cambiarlo también en `src/help.c` (tabla SECTI
 
 | Atajo | Acción |
 |---|---|
-| Ctrl + N | Diagrama nuevo (pregunta si hay cambios sin guardar) |
-| Ctrl + O | Abrir un diagrama .entia |
+| Ctrl + N | Diagrama nuevo, en una pestaña nueva |
+| Ctrl + O | Abrir un diagrama .entia (en una pestaña nueva; si ya está abierto, va a su pestaña) |
 | Ctrl + S | Guardar (la primera vez pregunta dónde) |
 | Ctrl + Mayús + S | Guardar como |
 | Ctrl + E | Exportar a PDF |
+
+## Pestañas
+
+| Atajo | Acción |
+|---|---|
+| Ctrl + Tab / Ctrl + Mayús + Tab | Pestaña siguiente / anterior |
+| Ctrl + W | Cerrar la pestaña (pregunta si hay cambios sin guardar) |
+| Clic en la X de una pestaña, o botón central | Cerrarla |
+| Clic en el + | Pestaña nueva (como mucho 8 abiertas) |
 
 ## Herramientas
 
@@ -137,12 +146,10 @@ Previstos para pasos futuros. No usar para otra cosa.
 
 | Atajo | Acción prevista |
 |---|---|
-| Ctrl + W | Cerrar pestaña |
-| Ctrl + Tab / Ctrl + Mayús + Tab | Pestaña siguiente / anterior |
 | Flechas (fuera del texto) | Mover lo seleccionado poco a poco (con Mayús, más) |
 
 ## Teclas libres por ahora
 
 A, B, D, E, F, J, K, L, M, N, P, Q, R, S, T, U, V, W, X, Y, Z (solas, sin Ctrl). Ocupadas: C, G, H, I, O.
 
-Con Ctrl ya se usan: A, C, D, E, N, O, S, V, X, Y, Z, 0 (y reservadas: W, Tab).
+Con Ctrl ya se usan: A, C, D, E, N, O, S, V, W, X, Y, Z, 0 y Tab.

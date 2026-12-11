@@ -33,11 +33,17 @@ typedef struct { const char *title; HelpRow rows[MAX_ROWS]; } HelpSection;
 
 static const HelpSection SECTIONS[] = {
     { "Archivo", {
-        { "Ctrl + N", "Diagrama nuevo (pregunta si hay cambios sin guardar)" },
-        { "Ctrl + O", "Abrir un diagrama .entia" },
+        { "Ctrl + N", "Diagrama nuevo, en una pestaña nueva" },
+        { "Ctrl + O", "Abrir un diagrama .entia (en una pestaña nueva; si ya está abierto, va a su pestaña)" },
         { "Ctrl + S", "Guardar (la primera vez pregunta dónde)" },
         { "Ctrl + Mayús + S", "Guardar como" },
         { "Ctrl + E", "Exportar a PDF" },
+        { NULL, NULL } } },
+    { "Pestañas", {
+        { "Ctrl + Tab / Ctrl + Mayús + Tab", "Pestaña siguiente / anterior" },
+        { "Ctrl + W", "Cerrar la pestaña (pregunta si hay cambios sin guardar)" },
+        { "Clic en la X de una pestaña, o botón central", "Cerrarla" },
+        { "Clic en el +", "Pestaña nueva (como mucho 8 abiertas)" },
         { NULL, NULL } } },
     { "Herramientas", {
         { "C", "Herramienta cursor (seleccionar y mover). También cancela colocar o conectar" },
@@ -117,8 +123,8 @@ static const HelpSection SECTIONS[] = {
         { "Ctrl + Y / Ctrl + Mayús + Z", "Rehacer" },
         { NULL, NULL } } },
     { "Ayuda", {
-        { "F1", "Mostrar u ocultar el panel de atajos (se puede seguir trabajando con él abierto)" },
-        { "Arrastrar la barra de título del panel", "Moverlo a otro sitio" },
+        { "F1", "Abrir o cerrar la ventana de atajos (también con F1 o Esc dentro de ella)" },
+        { "Rueda, flechas, Re Pág / Av Pág, Inicio / Fin", "Recorrer la ventana de atajos" },
         { NULL, NULL } } },
 };
 #define SECTION_COUNT ((int)(sizeof SECTIONS / sizeof SECTIONS[0]))

@@ -55,12 +55,9 @@ bool FileStateSave(FileState *fs, const Document *doc, const History *history, b
     return true;
 }
 
-bool FileStateConfirmDiscard(FileState *fs, const Document *doc, const History *history)
+bool FileStateConfirmDiscard(FileState *fs, const Document *doc, const History *history, const char *name)
 {
     if (!FileStateIsDirty(fs, history)) return true;
-
-    char name[256];
-    FileStateName(fs, name, sizeof name);
     switch (PlatformAskSaveChanges(name)) {
         case ASK_SAVE:    return FileStateSave(fs, doc, history, false);
         case ASK_DISCARD: return true;
@@ -68,10 +65,9 @@ bool FileStateConfirmDiscard(FileState *fs, const Document *doc, const History *
     }
 }
 
-bool FileStateOpen(FileState *fs, Document *doc)
+bool FileStateLoad(FileState *fs, Document *doc, const char *path)
 {
-    char path[PLATFORM_PATH_MAX], error[256];
-    if (!PlatformOpenDialog(path, sizeof path)) return false;
+    char error[256];
 
     if (!DocFileLoad(doc, path, error, sizeof error)) {
         char message[PLATFORM_PATH_MAX + 400];

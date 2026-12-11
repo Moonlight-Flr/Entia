@@ -26,13 +26,13 @@ bool FileStateIsDirty(const FileState *fs, const History *history);
 // Devuelve false si se cancela o no se pudo escribir (en ese caso ya se ha avisado)
 bool FileStateSave(FileState *fs, const Document *doc, const History *history, bool askPath);
 
-// Antes de cerrar o cambiar de diagrama: si hay cambios, pregunta si se guardan.
+// Antes de cerrar un diagrama: si hay cambios, pregunta si se guardan (nombrándolo 'name').
 // Devuelve true si se puede continuar (guardado o descartado) y false si se canceló
-bool FileStateConfirmDiscard(FileState *fs, const Document *doc, const History *history);
+bool FileStateConfirmDiscard(FileState *fs, const Document *doc, const History *history, const char *name);
 
-// Pregunta qué archivo abrir y lo carga en 'doc'. Devuelve true si se ha abierto
+// Carga el archivo 'path' en 'doc' (si no se puede, avisa). Devuelve true si se ha abierto
 // (quien llama debe reiniciar el historial y luego llamar a FileStateOpened)
-bool FileStateOpen(FileState *fs, Document *doc);
+bool FileStateLoad(FileState *fs, Document *doc, const char *path);
 
 // Tras abrir y reiniciar el historial: el estado actual pasa a ser el "guardado"
 void FileStateOpened(FileState *fs, const History *history);
