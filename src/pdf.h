@@ -19,6 +19,10 @@ typedef struct PdfWriter {
     bool   failed;     // no hubo memoria en algún momento
 } PdfWriter;
 
+// Desde aquí, el punto (x, y) del diagrama (unidades del lienzo) queda en la esquina de arriba a la izquierda
+// de la página (para exportar solo una zona). Llamar justo después de PdfBegin
+void PdfSetOrigin(PdfWriter *pdf, float x, float y);
+
 void PdfBegin(PdfWriter *pdf, float width, float height);
 void PdfFree(PdfWriter *pdf);
 

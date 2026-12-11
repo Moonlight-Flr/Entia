@@ -241,6 +241,48 @@ void PlatformListFolders(const char *directory, void (*visit)(const char *name, 
     FindClose(h);
 }
 
+bool PlatformCopyImage(const unsigned char *rgb, int width, int height, int ppm, void *window)
+{
+    // Formato DIB (el que entienden Word, LibreOffice, Paint...): cabecera + filas de abajo
+    // arriba en BGR, cada una rellena hasta múltiplo de 4 bytes
+    size_t  stride = ((size_t)width * 3 + 3) & ~(size_t)3;
+    HGLOBAL mem    = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + stride * (size_t)height);
+    if (mem == NULL) return false;
+    unsigned char *data = GlobalLock(mem);
+    if (data == NULL) { GlobalFree(mem); return false; }
+    BITMAPINFOHEADER *bi = (BITMAPINFOHEADER *)data;
+    memset(bi, 0, sizeof *bi);
+    bi->biSize          = sizeof *bi;
+    bi->biWidth         = width;
+    bi->biHeight        = height;   // positivo: de abajo arriba
+    bi->biPlanes        = 1;
+    bi->biBitCount      = 24;
+    bi->biCompression   = BI_RGB;
+    bi->biSizeImage     = (DWORD)(stride * (size_t)height);
+    bi->biXPelsPerMeter = ppm;
+    bi->biYPelsPerMeter = ppm;
+    unsigned char *pixels = data + sizeof *bi;
+    for (int y = 0; y < height; y++) {
+        const unsigned char *src = rgb + (size_t)y * width * 3;
+        unsigned char       *dst = pixels + (size_t)(height - 1 - y) * stride;
+        memset(dst, 0, stride);
+        for (int x = 0; x < width; x++) {
+            dst[x * 3 + 0] = src[x * 3 + 2];
+            dst[x * 3 + 1] = src[x * 3 + 1];
+            dst[x * 3 + 2] = src[x * 3 + 0];
+        }
+    }
+    GlobalUnlock(mem);
+
+    // (con una ventana: si no, Windows no deja poner nada en el portapapeles)
+    if (!OpenClipboard((HWND)window)) { GlobalFree(mem); return false; }
+    EmptyClipboard();
+    bool ok = SetClipboardData(CF_DIB, mem) != NULL;   // si sale bien, el portapapeles se queda la memoria
+    CloseClipboard();
+    if (!ok) GlobalFree(mem);
+    return ok;
+}
+
 // ---------- Bibliotecas (extensiones) ----------
 
 void *PlatformLibraryOpen(const char *path, char *error, int errorSize)
@@ -544,6 +586,12 @@ void PlatformListFolders(const char *directory, void (*visit)(const char *name, 
         if (stat(full, &st) == 0 && S_ISDIR(st.st_mode)) visit(e->d_name, user);
     }
     closedir(dir);
+}
+
+bool PlatformCopyImage(const unsigned char *rgb, int width, int height, int ppm, void *window)
+{
+    (void)rgb; (void)width; (void)height; (void)ppm; (void)window;
+    return false;   // por ahora solo en Windows
 }
 
 // ---------- Bibliotecas (extensiones) ----------

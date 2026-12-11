@@ -25,6 +25,7 @@ typedef enum {
     RB_GRID, RB_MAGNET, RB_SHRINK,            // Preferencias de edición
     RB_NEW, RB_OPEN, RB_SAVE, RB_SAVE_AS,     // Pestaña Archivo
     RB_EXPORT_PDF, RB_PNG_HD, RB_PNG_FULLHD, RB_PNG_2K,
+    RB_COPY_IMAGE, RB_CROP_EXPORT,            // copiar como imagen · exportar solo el diagrama
     RB_PAGE_A5, RB_PAGE_A4, RB_PAGE_A3,       // Pestaña Opciones: hoja
     RB_ARROW_OPEN, RB_ARROW_CLOSED,           // punta de flecha
     RB_THEME_LIGHT, RB_THEME_DARK,            // aspecto de la interfaz
@@ -52,6 +53,7 @@ typedef struct {
     bool    magnet;
     bool    shrinkText;
     PageSize page;         // hoja del diagrama
+    bool    cropExport;    // exportar "solo el diagrama"
     bool    closedArrow;   // punta de flecha cerrada
     bool    dark;          // modo oscuro
     bool    helpOpen;      // panel de atajos abierto

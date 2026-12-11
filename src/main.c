@@ -68,6 +68,7 @@ static RibbonState MakeRibbonState(const History *history, Tool tool, const Sele
     st.closedArrow  = SettingsGet()->closedArrow;
     st.dark         = SettingsGet()->darkMode;
     st.page         = doc->page;
+    st.cropExport   = SettingsGet()->cropExport;
     st.helpOpen     = helpOpen;
     for (int i = 0; i < ExtensionsToggleCount() && i < RIBBON_EXT_MAX; i++) st.extOn[i] = ExtensionsToggleOn(i);
     for (int i = 0; i < ExtensionsNumberCount() && i < RIBBON_EXTNUM_MAX; i++) {
@@ -96,12 +97,13 @@ static void ExportDiagram(const Document *doc, const FileState *file, int pngWid
     char suggested[PLATFORM_PATH_MAX], path[PLATFORM_PATH_MAX];
     FileStateSuggestPath(file, ext, suggested, sizeof suggested);
 
+    bool cropped = SettingsGet()->cropExport;
     bool chosen = (pngWidth > 0)
         ? PlatformSaveDialog("Exportar imagen PNG", "png", "Imagen PNG", suggested, path, sizeof path)
         : PlatformSaveDialog("Exportar a PDF", "pdf", "Documento PDF", suggested, path, sizeof path);
     if (!chosen) return;
 
-    bool ok = (pngWidth > 0) ? ExportPng(doc, path, pngWidth) : ExportPdf(doc, path);
+    bool ok = (pngWidth > 0) ? ExportPng(doc, path, pngWidth, cropped) : ExportPdf(doc, path, cropped);
     if (!ok) {
         char message[PLATFORM_PATH_MAX + 200];
         snprintf(message, sizeof message,
@@ -484,7 +486,8 @@ int main(int argc, char **argv)
 
         // Ctrl+C copiar · Ctrl+X cortar · Ctrl+V pegar · Ctrl+D duplicar
         // (mientras se escribe, Ctrl+C/X/V son del texto: los gestiona el editor)
-        if (!typing && ctrl && IsKeyPressed(KEY_C)) ClipboardCopy(&clipboard, selection, doc);
+        bool shiftDown = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
+        if (!typing && ctrl && !shiftDown && IsKeyPressed(KEY_C)) ClipboardCopy(&clipboard, selection, doc);
         if (!typing && ctrl && IsKeyPressed(KEY_X) && ClipboardCopy(&clipboard, selection, doc))
             SelDelete(selection, doc);
         if (!typing && ctrl && (IsKeyPressed(KEY_V) || IsKeyPressedRepeat(KEY_V)))
@@ -504,6 +507,7 @@ int main(int argc, char **argv)
             if (IsKeyPressed(KEY_O)) fileAction = RB_OPEN;
             if (IsKeyPressed(KEY_S)) fileAction = shift ? RB_SAVE_AS : RB_SAVE;
             if (IsKeyPressed(KEY_E)) fileAction = RB_EXPORT_PDF;
+            if (shift && IsKeyPressed(KEY_C) && !typing) fileAction = RB_COPY_IMAGE;   // (Ctrl+C sin Mayús: copiar símbolos)
         }
 
         // Pestañas del menú (Archivo / Inicio / Opciones / Ayuda)
@@ -542,7 +546,8 @@ int main(int argc, char **argv)
 
         {
             RibbonAction act = RibbonUpdate(&ribbon, L.ribbon, activeTab, &ribbonState);
-            if (act.item >= RB_NEW && act.item <= RB_PNG_2K) fileAction = act.item;
+            if (act.item >= RB_NEW && act.item <= RB_COPY_IMAGE) fileAction = act.item;
+            if (act.item == RB_CROP_EXPORT) prefs->cropExport = !prefs->cropExport;
             switch (act.item) {
                 case RB_UNDO:
                 case RB_REDO:
@@ -632,6 +637,19 @@ int main(int argc, char **argv)
                     if (notice[0] != '\0') { noticeUntil = GetTime() + NOTICE_SECONDS; noticeKind = TOAST_OK; }
                     break;
                 }
+                case RB_COPY_IMAGE:
+                    if (doc->count == 0 && doc->connCount == 0) {
+                        snprintf(notice, sizeof notice, "El diagrama está vacío: no hay nada que copiar");
+                        noticeKind = TOAST_WARNING;
+                    } else if (ExportCopyImage(doc, GetWindowHandle())) {
+                        snprintf(notice, sizeof notice, "Diagrama copiado como imagen: ya se puede pegar (Ctrl+V)");
+                        noticeKind = TOAST_OK;
+                    } else {
+                        snprintf(notice, sizeof notice, "No se pudo copiar la imagen (por ahora solo en Windows)");
+                        noticeKind = TOAST_WARNING;
+                    }
+                    noticeUntil = GetTime() + NOTICE_SECONDS;
+                    break;
                 case RB_NEW:  wantNew  = true; break;   // pestaña nueva: al principio del
                 case RB_OPEN: wantOpen = true; break;   // fotograma siguiente
                 default: break;

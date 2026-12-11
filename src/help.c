@@ -38,6 +38,7 @@ static const HelpSection SECTIONS[] = {
         { "Ctrl + S", "Guardar (la primera vez pregunta dónde)" },
         { "Ctrl + Mayús + S", "Guardar como" },
         { "Ctrl + E", "Exportar a PDF" },
+        { "Ctrl + Mayús + C", "Copiar el diagrama como imagen (para pegarlo en Word, apuntes...)" },
         { NULL, NULL } } },
     { "Pestañas", {
         { "Ctrl + Tab / Ctrl + Mayús + Tab", "Pestaña siguiente / anterior" },

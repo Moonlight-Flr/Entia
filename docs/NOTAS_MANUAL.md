@@ -198,3 +198,13 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - **Seguridad**: una extensión es código que se ejecuta dentro de Entia, como los mods de los
   juegos. Instala solo las de quien te fíes. Si una extensión falla, puede cerrar Entia.
 - Cómo se hace una: `docs/EXTENSIONES.md`.
+
+## Solo el diagrama y copiar como imagen
+- **Solo el diagrama** (Archivo, junto a PDF y PNG): con la casilla marcada, el PDF y los PNG
+  salen recortados a lo que hay dibujado, con 5 mm de margen, sin la hoja en blanco alrededor.
+  En PNG recortado, la medida elegida (HD, Full HD, 2K) es la del lado más largo. Desmarcada
+  (por defecto), sale la hoja entera, como siempre. Se recuerda en `entia.cfg`.
+- **Copiar imagen** (Archivo, o Ctrl+Mayús+C): copia el diagrama recortado como imagen al
+  portapapeles, para pegarlo con Ctrl+V en Word, LibreOffice, los apuntes... Sale a su tamaño
+  real (lo que mide en la hoja) y con buena resolución para imprimir (254 ppp). Con el diagrama
+  vacío avisa de que no hay nada que copiar. Por ahora solo en Windows.

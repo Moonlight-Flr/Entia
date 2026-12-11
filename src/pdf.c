@@ -45,6 +45,11 @@ void PdfBegin(PdfWriter *pdf, float width, float height)
     Append(pdf, "1 J 1 j\n");   // extremos y esquinas redondeados: las líneas se unen limpias
 }
 
+void PdfSetOrigin(PdfWriter *pdf, float x, float y)
+{
+    if (x != 0.0f || y != 0.0f) Append(pdf, "1 0 0 1 %.3f %.3f cm\n", -x, -y);
+}
+
 void PdfFree(PdfWriter *pdf)
 {
     free(pdf->data);

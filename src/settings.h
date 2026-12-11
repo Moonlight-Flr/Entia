@@ -13,6 +13,7 @@ typedef struct {
     bool closedArrow;  // punta de flecha cerrada (triángulo relleno) en vez de abierta
     bool darkMode;     // interfaz oscura (la hoja sigue siendo blanca)
     int  panelWidth;   // ancho del panel de símbolos (se cambia arrastrando su borde)
+    bool cropExport;   // exportar "solo el diagrama" (recortado a lo dibujado)
 } Settings;
 
 #define GRID_STEP_MM 5.0f   // separación de la rejilla (milímetros)

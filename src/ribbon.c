@@ -74,6 +74,8 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_PNG_HD]       = { KIND_SMALL, false, "PNG HD",      "Exportar imagen PNG de 1280 píxeles de ancho" },
     [RB_PNG_FULLHD]   = { KIND_SMALL, false, "PNG Full HD", "Exportar imagen PNG de 1920 píxeles de ancho" },
     [RB_PNG_2K]       = { KIND_SMALL, false, "PNG 2K",      "Exportar imagen PNG de 2560 píxeles de ancho" },
+    [RB_COPY_IMAGE]   = { KIND_SMALL, false, "Copiar imagen", "Copiar el diagrama como imagen, para pegarlo en Word, apuntes... (Ctrl+Mayús+C)" },
+    [RB_CROP_EXPORT]  = { KIND_SMALL, true,  "Solo el diagrama", "Exportar solo la zona con dibujo, sin la hoja en blanco alrededor (PDF y PNG; con PNG, la medida es la del lado más largo)" },
     [RB_PAGE_A5]      = { KIND_BIG,   true,  "A5",      "Hoja A5 horizontal (210 × 148 mm)" },
     [RB_PAGE_A4]      = { KIND_BIG,   true,  "A4",      "Hoja A4 horizontal (297 × 210 mm)" },
     [RB_PAGE_A3]      = { KIND_BIG,   true,  "A3",      "Hoja A3 horizontal (420 × 297 mm)" },
@@ -134,7 +136,9 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_EXPORT_PDF:
         case RB_PNG_HD:
         case RB_PNG_FULLHD:
-        case RB_PNG_2K:       *enabled = true; break;
+        case RB_PNG_2K:
+        case RB_COPY_IMAGE:   *enabled = true; break;
+        case RB_CROP_EXPORT:  *enabled = true; *active = st->cropExport; break;
         case RB_PAGE_A5:      *enabled = true; *active = (st->page == PAGE_A5); break;
         case RB_PAGE_A4:      *enabled = true; *active = (st->page == PAGE_A4); break;
         case RB_PAGE_A3:      *enabled = true; *active = (st->page == PAGE_A3); break;
@@ -286,6 +290,8 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
         Separator(&c);
         Big(&c, RB_EXPORT_PDF);
         SmallColumn(&c, (RibbonItem[]){ RB_PNG_HD, RB_PNG_FULLHD, RB_PNG_2K }, 3);
+        Separator(&c);
+        SmallColumn(&c, (RibbonItem[]){ RB_CROP_EXPORT, RB_COPY_IMAGE }, 2);
         return;
     }
     if (tab == RIBBON_TAB_OPTIONS) {
@@ -610,6 +616,25 @@ static void PictureIcon(Rectangle b, Color col)
     DrawCircleV((Vector2){ b.x + 11, b.y + 6 }, 1.5f, col);
 }
 
+// Recortar: dos escuadras cruzadas (como la herramienta de recorte de los editores de fotos)
+static void CropIcon(Rectangle b, Color col)
+{
+    DrawLineEx((Vector2){ b.x + 4, b.y + 1 },  (Vector2){ b.x + 4, b.y + 12 },  1.3f, col);
+    DrawLineEx((Vector2){ b.x + 1, b.y + 4 },  (Vector2){ b.x + 12, b.y + 4 },  1.3f, col);
+    DrawLineEx((Vector2){ b.x + 12, b.y + 4 }, (Vector2){ b.x + 12, b.y + 15 }, 1.3f, col);
+    DrawLineEx((Vector2){ b.x + 4, b.y + 12 }, (Vector2){ b.x + 15, b.y + 12 }, 1.3f, col);
+}
+
+// Copiar imagen: dos hojas, la de delante con una montaña
+static void CopyPictureIcon(Rectangle b, Color col)
+{
+    DrawRectangleLinesEx((Rectangle){ b.x + 1, b.y + 1, 10, 9 }, 1.0f, col);
+    DrawRectangleRec((Rectangle){ b.x + 4, b.y + 4, 11, 10 }, COL_PANEL);
+    DrawRectangleLinesEx((Rectangle){ b.x + 4, b.y + 4, 11, 10 }, 1.1f, col);
+    Vector2 m[3] = { { b.x + 5.5f, b.y + 12.5f }, { b.x + 9, b.y + 8 }, { b.x + 12.5f, b.y + 12.5f } };
+    GfxStrokePolygon(m, 3, 1.0f, col);
+}
+
 static void GridIcon(Rectangle b, Color col)
 {
     for (int i = 0; i < 4; i++) {
@@ -768,6 +793,8 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_PNG_HD:
         case RB_PNG_FULLHD:
         case RB_PNG_2K:    PictureIcon(box, col); break;
+        case RB_CROP_EXPORT: CropIcon(box, col); break;
+        case RB_COPY_IMAGE:  CopyPictureIcon(box, col); break;
         case RB_MAGNET:    MagnetIcon(box, col); break;
         case RB_SHRINK:    ShrinkTextIcon(box, col); break;
         case RB_PAGE_A5:   PageIcon(box, PAGE_A5, col); break;

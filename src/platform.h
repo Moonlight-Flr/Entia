@@ -71,6 +71,10 @@ bool      PlatformExeDirectory(char *out, int outSize);
 // Llama a 'visit' con el nombre de cada subcarpeta de 'directory' (sin "." ni "..")
 void      PlatformListFolders(const char *directory, void (*visit)(const char *name, void *user), void *user);
 
+// Copia una imagen (RGB de 8 bits, de arriba abajo) al portapapeles del sistema. ppm: píxeles
+// por metro (para que, al pegarla, salga a su tamaño). window: la ventana de Entia
+bool      PlatformCopyImage(const unsigned char *rgb, int width, int height, int ppm, void *window);
+
 // ---------- Bibliotecas (extensiones) ----------
 // Carga una biblioteca (.dll / .so). NULL si no se puede; entonces 'error' dice por qué
 void     *PlatformLibraryOpen(const char *path, char *error, int errorSize);

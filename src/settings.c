@@ -14,6 +14,7 @@ static const Settings DEFAULTS = {
     .closedArrow = false,   // flecha abierta, como en clase
     .darkMode    = false,
     .panelWidth  = UI_PANEL_W,
+    .cropExport  = false,   // por defecto, la hoja entera (como siempre)
 };
 
 static Settings settings = DEFAULTS;
@@ -62,6 +63,7 @@ void SettingsLoad(void)
             else if (strcmp(key, "reducir_letra") == 0)   settings.shrinkText  = value != 0;
             else if (strcmp(key, "flecha_cerrada") == 0)  settings.closedArrow = value != 0;
             else if (strcmp(key, "modo_oscuro") == 0)     settings.darkMode    = value != 0;
+            else if (strcmp(key, "exportar_solo_diagrama") == 0) settings.cropExport = value != 0;
             else if (strcmp(key, "ancho_panel") == 0)
                 settings.panelWidth = ClampInt(value, UI_PANEL_MIN_W, UI_PANEL_MAX_W);
         }
@@ -85,6 +87,7 @@ bool SettingsSave(void)
     fprintf(f, "flecha_cerrada = %d\n", settings.closedArrow);
     fprintf(f, "modo_oscuro = %d\n",    settings.darkMode);
     fprintf(f, "ancho_panel = %d\n",    settings.panelWidth);
+    fprintf(f, "exportar_solo_diagrama = %d\n", settings.cropExport);
     bool ok = !ferror(f);
     if (fclose(f) != 0) ok = false;
     return ok;
