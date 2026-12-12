@@ -34,6 +34,17 @@ bool SelBounds(const Selection *sel, const Document *doc, Rectangle *out);
 // cuyos dos extremos se mueven también se desplazan (así la forma de la línea se conserva)
 void SelMove(const Selection *sel, Document *doc, Vector2 delta);
 
+// Mover lo seleccionado con las flechas: como SelMove, pero sin salirse de la hoja (si ya
+// toca el borde, no se mueve más). Devuelve false si no hay símbolos seleccionados o no se movió
+bool SelNudge(const Selection *sel, Document *doc, Vector2 delta);
+
+// Restablecer las conexiones seleccionadas: sin dobleces, con los extremos y la etiqueta
+// otra vez automáticos (se conservan el tipo, la etiqueta y si es ortogonal). false si no hay
+bool SelResetConnections(const Selection *sel, Document *doc);
+
+// Caja de todo el diagrama (símbolos, dobleces y etiquetas). false si está vacío
+bool DocContentBounds(const Document *doc, Rectangle *out);
+
 // Alinear los símbolos seleccionados (2 o más) con la caja que los engloba a todos: sus bordes
 // izquierdos, sus centros, sus bordes derechos... (cuenta lo que se ve: un símbolo girado,
 // por su caja girada). Las conexiones se adaptan solas. false si hay menos de 2

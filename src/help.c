@@ -46,6 +46,7 @@ static const HelpSection SECTIONS[] = {
         { "Ctrl + W", "Cerrar la pestaña (pregunta si hay cambios sin guardar)" },
         { "Clic en la X de una pestaña, o botón central", "Cerrarla" },
         { "Clic en el +", "Pestaña nueva (como mucho 8 abiertas)" },
+        { "Arrastrar una pestaña a un lado", "Cambiarla de sitio" },
         { NULL, NULL } } },
     { "Herramientas", {
         { "C", "Herramienta cursor (seleccionar y mover). También cancela colocar o conectar" },
@@ -59,11 +60,13 @@ static const HelpSection SECTIONS[] = {
         { "Ctrl + rueda / pellizco en el touchpad", "Zoom hacia el cursor" },
         { "Botón central + arrastrar", "Mover el lienzo (con cualquier herramienta)" },
         { "Ctrl + 0", "Ajustar la hoja a la ventana" },
+        { "Ctrl + 1", "Ajustar a lo seleccionado (sin selección, a todo lo dibujado)" },
         { "Doble clic en el % del zoom", "Escribir el zoom a mano" },
         { NULL, NULL } } },
     { "Panel de símbolos", {
         { "Arrastrar el borde derecho del panel", "Cambiar su ancho (de 180 a 420 píxeles; se recuerda)" },
         { "Doble clic en ese borde", "Volver al ancho de siempre (250)" },
+        { "Dejar el ratón sobre un símbolo", "Qué representa (ayuda)" },
         { NULL, NULL } } },
     { "Selección", {
         { "Clic", "Seleccionar un símbolo, una conexión o una etiqueta" },
@@ -80,6 +83,8 @@ static const HelpSection SECTIONS[] = {
         { NULL, NULL } } },
     { "Mover, redimensionar y girar", {
         { "Arrastrar un símbolo", "Moverlo (con guías de alineación si el imán está activo)" },
+        { "Flechas", "Mover lo seleccionado 1 mm (mantener pulsado repite)" },
+        { "Mayús + flechas", "Mover lo seleccionado 5 mm" },
         { "Arrastrar un punto de la esquina", "Redimensionar manteniendo la proporción" },
         { "Arrastrar un punto de un lado", "Cambiar solo el ancho o solo el alto" },
         { "Ctrl + arrastrar un punto", "Redimensionar desde el centro (crecen los dos lados a la vez)" },
@@ -97,6 +102,7 @@ static const HelpSection SECTIONS[] = {
         { "Arrastrar un extremo (círculo)", "Deslizarlo por el borde del símbolo" },
         { "Doble clic en un extremo", "Volver a calcularlo automáticamente" },
         { "O", "Activar o desactivar el modo ortogonal" },
+        { "R", "Restablecer: quitar los dobleces y dejar los extremos y la etiqueta automáticos" },
         { "Doble clic en la línea / Enter / F2", "Escribir la etiqueta" },
         { "Arrastrar la etiqueta", "Moverla (queda unida a su línea)" },
         { NULL, NULL } } },

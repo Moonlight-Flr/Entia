@@ -48,6 +48,9 @@ void    DocTabsClose(DocTabs *t, int index, Recovery *recovery);
 
 void    DocTabsActivate(DocTabs *t, int index);
 
+// Cambia una pestaña de sitio (arrastrándola). La activa sigue siendo la misma
+void    DocTabsMove(DocTabs *t, int from, int to);
+
 // Pestaña con ese archivo abierto, o -1
 int     DocTabsFindPath(const DocTabs *t, const char *path);
 

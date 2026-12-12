@@ -19,6 +19,10 @@ typedef struct {
 // Ajusta el zoom para que la hoja entera quepa en el área y la centra
 void     CanvasViewFit(CanvasView *v, Rectangle area, Vector2 pageSize);
 
+// Igual, pero para una zona del diagrama (la selección): se centra y se amplía lo que quepa,
+// sin pasar del 200 % (un símbolo solo no se ve enorme)
+void     CanvasViewFitRect(CanvasView *v, Rectangle area, Rectangle r);
+
 // Cambia el zoom manteniendo fijo el punto de la pantalla indicado
 void     CanvasViewZoomAt(CanvasView *v, Rectangle area, Vector2 screenPoint, float newZoom);
 

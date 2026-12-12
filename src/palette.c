@@ -14,6 +14,7 @@
 #define ICON_W             56.0f
 #define ICON_H             26.0f
 #define SCROLL_STEP        40.0f
+#define TOOLTIP_DELAY       0.6
 
 typedef struct {
     bool      isShape;
@@ -36,6 +37,26 @@ static const PaletteItem ITEMS[] = {
     { false, 0, CONN_KIND_ARROW  },
 };
 #define ITEM_COUNT  ((int)(sizeof ITEMS / sizeof ITEMS[0]))
+
+// Qué representa cada uno (ayuda al dejar el ratón encima), en el mismo orden
+static const char *TIPS[] = {
+    "Entidad: un tipo de objeto del que se guardan datos (Alumno, Curso...)",
+    "Entidad débil: no se identifica por sí sola, depende de otra (Pago de un Préstamo)",
+    "Relación: asocia entidades (Alumno «se matricula en» Curso)",
+    "Relación identificadora: une una entidad débil con la entidad que la identifica",
+    "Atributo: un dato de una entidad o relación (nombre, fecha...). Subrayado: clave",
+    "Atributo multivalorado: puede tener varios valores (los teléfonos de una persona)",
+    "Atributo derivado: se calcula a partir de otros (la edad, desde la fecha de nacimiento)",
+    "Especialización: divide una entidad en subtipos (Persona: Alumno, Profesor)",
+    "Línea: une dos símbolos (participación parcial)",
+    "Línea doble: participación total (todos los elementos de esa entidad participan)",
+    "Flecha: cardinalidad «a uno» (apunta al lado «uno» de la relación)",
+};
+
+_Static_assert(sizeof TIPS / sizeof TIPS[0] == ITEM_COUNT, "falta la ayuda de algún símbolo");
+
+static int    hoverItem  = -1;   // fila bajo el ratón (para la ayuda)
+static double hoverStart = 0.0;
 #define SHAPE_COUNT 8   // las primeras filas son figuras
 
 static float scrollOffset = 0.0f;
@@ -93,6 +114,18 @@ void PaletteUpdate(Rectangle panel)
     float maxScroll = MaxScroll(panel);
     if (scrollOffset > maxScroll) scrollOffset = maxScroll;
     if (scrollOffset < 0.0f)      scrollOffset = 0.0f;
+
+    int over = PaletteHitTest(panel, GetMousePosition());
+    if (over != hoverItem) { hoverItem = over; hoverStart = GetTime(); }
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) hoverStart = 1e9;   // al pulsar, la ayuda se oculta
+}
+
+void PaletteDrawTooltip(Rectangle panel)
+{
+    if (hoverItem < 0 || IsMouseButtonDown(MOUSE_BUTTON_LEFT)) return;
+    if (GetTime() - hoverStart < TOOLTIP_DELAY) return;
+    Rectangle row = PaletteItemRect(panel, hoverItem);
+    UiDrawTooltip(TIPS[hoverItem], panel.x + panel.width + 6.0f, row.y + (row.height - 24.0f) / 2);
 }
 
 // ---------- Dibujo ----------

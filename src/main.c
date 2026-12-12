@@ -269,7 +269,7 @@ int main(int argc, char **argv)
 
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
     InitWindow(1280, 720, "Entia - Sin título");
-    SetWindowMinSize(1060, 560);   // lo justo para que quepan todos los botones de Inicio
+    SetWindowMinSize(1140, 560);   // lo justo para que quepan todos los botones de Inicio
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);   // Esc no cierra la app
     PlatformInstanceListen(GetWindowHandle());   // (para recibir lo que abran otras copias)
@@ -400,6 +400,10 @@ int main(int argc, char **argv)
             TabStripAction tact = TabStripUpdate(&strip, L.docTabs, &tabs);
             if (tact.kind == TABSTRIP_ACTIVATE) target = tact.index;
             if (tact.kind == TABSTRIP_NEW)      wantNew = true;
+            if (tact.kind == TABSTRIP_MOVE) {   // arrastrada a otro sitio (sigue siendo la activa)
+                DocTabsMove(&tabs, tact.index, tact.to);
+                target = tabs.active;
+            }
             if (tact.kind == TABSTRIP_CLOSE && closingCount < DOC_TABS_MAX && !quitting)
                 closing[closingCount++] = tabs.items[tact.index];
 
@@ -583,6 +587,23 @@ int main(int argc, char **argv)
             if (done) SelPrune(selection, doc);   // quitar de la selección lo que ya no existe
         }
 
+        // Flechas: mover lo seleccionado 1 mm (con Mayús, 5 mm). Manteniendo pulsado se repite,
+        // y todo el movimiento cuenta como un solo paso para deshacer
+        bool nudging = false;
+        if (!typing && !ctrl && selection->count > 0) {
+            float   step = PageMmToUnits(IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT) ? 5.0f : 1.0f);
+            Vector2 move = { 0, 0 };
+            if (IsKeyPressed(KEY_LEFT)  || IsKeyPressedRepeat(KEY_LEFT))  move.x -= step;
+            if (IsKeyPressed(KEY_RIGHT) || IsKeyPressedRepeat(KEY_RIGHT)) move.x += step;
+            if (IsKeyPressed(KEY_UP)    || IsKeyPressedRepeat(KEY_UP))    move.y -= step;
+            if (IsKeyPressed(KEY_DOWN)  || IsKeyPressedRepeat(KEY_DOWN))  move.y += step;
+            if (move.x != 0.0f || move.y != 0.0f) SelNudge(selection, doc, move);
+            nudging = IsKeyDown(KEY_LEFT) || IsKeyDown(KEY_RIGHT) || IsKeyDown(KEY_UP) || IsKeyDown(KEY_DOWN);
+        }
+
+        // R: restablecer las conexiones seleccionadas (sin dobleces, extremos y etiqueta automáticos)
+        if (!typing && !ctrl && IsKeyPressed(KEY_R)) SelResetConnections(selection, doc);
+
         // O: modo ortogonal (solo tramos horizontales y verticales) en las conexiones seleccionadas
         if (!typing && !ctrl && IsKeyPressed(KEY_O)) SelToggleOrthogonal(selection, doc);
 
@@ -686,6 +707,7 @@ int main(int argc, char **argv)
                 case RB_DOUBLE:     SelToggleDoubleLine(selection, doc); break;
                 case RB_ARROW:      SelToggleArrow(selection, doc); break;
                 case RB_ORTHO:      SelToggleOrthogonal(selection, doc); break;
+                case RB_CONN_RESET: SelResetConnections(selection, doc); break;
                 case RB_GRID:       SettingsGet()->grid       = !SettingsGet()->grid;       break;
                 case RB_MAGNET:     SettingsGet()->magnet     = !SettingsGet()->magnet;     break;
                 case RB_SHRINK:     SettingsGet()->shrinkText = !SettingsGet()->shrinkText; break;
@@ -782,9 +804,15 @@ int main(int argc, char **argv)
             CanvasViewFit(view, L.canvas, pageSize);
         }
 
-        // Ctrl+0: ajustar la hoja a la ventana
+        // Ctrl+0: ajustar la hoja a la ventana · Ctrl+1: ajustar a la selección (sin selección, a
+        // todo lo dibujado). (Ctrl+Mayús+0 no sirve: Windows lo reserva para cambiar de idioma del teclado)
         if (ctrl && (IsKeyPressed(KEY_ZERO) || IsKeyPressed(KEY_KP_0)))
             CanvasViewFit(view, L.canvas, pageSize);
+        if (ctrl && !typing && (IsKeyPressed(KEY_ONE) || IsKeyPressed(KEY_KP_1))) {
+            Rectangle zone;
+            if (SelBounds(selection, doc, &zone))       CanvasViewFitRect(view, L.canvas, zone);
+            else if (DocContentBounds(doc, &zone))      CanvasViewFitRect(view, L.canvas, zone);
+        }
 
         // Clics en el control de zoom de la barra inferior
         if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
@@ -874,7 +902,7 @@ int main(int argc, char **argv)
 
         // Historial: cuando no hay nada a medias (ratón suelto, sin escribir), se guarda
         // el estado si ha cambiado. Así un arrastre o una edición de texto cuentan como un solo paso
-        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !editor.active)
+        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && !editor.active && !nudging)
             HistoryTrack(history, doc);
 
         // Extensiones: su fotograma (y sus avisos, si los hay)
@@ -934,11 +962,11 @@ int main(int argc, char **argv)
                      PlacementTypeName(&placement));
         else if (selection->count == 1 && DocFindConnectionById(doc, selection->ids[0]) >= 0)
             snprintf(status, sizeof status,
-                     "Conexión  ·  Doble clic o Enter: etiqueta  ·  Arrastra la línea para moverla, el rombo central para doblarla o los extremos  ·  Doble clic en un punto lo quita  ·  O: ortogonal");
+                     "Conexión  ·  Doble clic o Enter: etiqueta  ·  Arrastra la línea para moverla, el rombo central para doblarla o los extremos  ·  Doble clic en un punto lo quita  ·  O: ortogonal  ·  R: restablecer");
         else if (selection->count == 1)
-            snprintf(status, sizeof status, "1 elemento seleccionado  ·  Doble clic o Enter para escribir  ·  Ctrl al redimensionar: desde el centro  ·  Supr para borrar");
+            snprintf(status, sizeof status, "1 elemento seleccionado  ·  Doble clic o Enter para escribir  ·  Flechas: mover (Mayús: más)  ·  Ctrl al redimensionar: desde el centro  ·  Supr para borrar");
         else if (selection->count > 1)
-            snprintf(status, sizeof status, "%d elementos seleccionados  ·  Supr para borrar",
+            snprintf(status, sizeof status, "%d elementos seleccionados  ·  Flechas: mover (Mayús: más)  ·  Ctrl+1: verlos de cerca  ·  Supr para borrar",
                      selection->count);
         else
             snprintf(status, sizeof status,
@@ -981,7 +1009,10 @@ int main(int argc, char **argv)
                 UiDrawToast(L.canvas, notice, noticeKind, (float)((fadeIn < fadeOut) ? fadeIn : fadeOut));
             }
 
-            if (!showRecent) RibbonDrawTooltip(&ribbon);   // encima de todo (no detrás de Recientes)
+            if (!showRecent) {   // encima de todo (no detrás de Recientes)
+                RibbonDrawTooltip(&ribbon);
+                PaletteDrawTooltip(L.leftPanel);
+            }
             TabStripDrawTooltip(&strip, &tabs);
             ExtensionsDrawOverlays();      // lo que muestren las extensiones, encima de todo
 

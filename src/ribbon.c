@@ -69,6 +69,7 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_SHRINK]       = { KIND_SMALL, true,  "Reducir letra", "Al encoger un símbolo, reducir la letra (si no, el símbolo no encoge más que su texto)" },
     [RB_NEW]          = { KIND_BIG,   false, "Nuevo",     "Diagrama nuevo, en una pestaña nueva (Ctrl+N)" },
     [RB_OPEN]         = { KIND_BIG,   false, "Abrir",     "Abrir un diagrama .entia en una pestaña nueva (Ctrl+O)" },
+    [RB_CONN_RESET]   = { KIND_SMALL, false, "Restablecer", "Restablecer las conexiones seleccionadas: sin dobleces y con extremos y etiqueta automáticos (R)" },
     [RB_RECENT]       = { KIND_BIG,   false, "Recientes", "Diagramas abiertos o guardados hace poco" },
     [RB_SAVE]         = { KIND_BIG,   false, "Guardar",   "Guardar (Ctrl+S)" },
     [RB_SAVE_AS]      = { KIND_BIG,   false, "Guardar como", "Guardar con otro nombre o en otra carpeta (Ctrl+Mayús+S)" },
@@ -157,6 +158,7 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_COPY_IMAGE:   *enabled = true; break;
         case RB_CROP_EXPORT:  *enabled = true; *active = st->cropExport; break;
         case RB_RECENT:       *enabled = st->recentCount > 0; break;
+        case RB_CONN_RESET:   *enabled = in->conns > 0; break;
         case RB_PAGE_A5:      *enabled = true; *active = (st->page == PAGE_A5); break;
         case RB_PAGE_A4:      *enabled = true; *active = (st->page == PAGE_A4); break;
         case RB_PAGE_A3:      *enabled = true; *active = (st->page == PAGE_A3); break;
@@ -253,6 +255,19 @@ static void SmallColumn(LayoutPen *c, const RibbonItem *ids, int count)
     for (int i = 0; i < count; i++)
         w = fmaxf(w, SMALL_ICON + 6.0f + MeasureUiText(ITEMS[ids[i]].label, LABEL_FONT) + 10.0f);
     float rowH = BTN_H / (float)count;
+    for (int i = 0; i < count; i++)
+        c->r->rects[ids[i]] = (Rectangle){ c->x, c->y + i * rowH, w, rowH - 1.0f };
+    c->x += w + 2.0f;
+}
+
+// Como SmallColumn, pero con el alto de fila de una columna de 'rows' (aunque tenga menos
+// botones: quedan arriba, alineados con los de la columna de al lado)
+static void SmallColumnRows(LayoutPen *c, const RibbonItem *ids, int count, int rows)
+{
+    float w = 0.0f;
+    for (int i = 0; i < count; i++)
+        w = fmaxf(w, SMALL_ICON + 6.0f + MeasureUiText(ITEMS[ids[i]].label, LABEL_FONT) + 10.0f);
+    float rowH = BTN_H / (float)rows;
     for (int i = 0; i < count; i++)
         c->r->rects[ids[i]] = (Rectangle){ c->x, c->y + i * rowH, w, rowH - 1.0f };
     c->x += w + 2.0f;
@@ -375,6 +390,7 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
     SmallColumn(&c, (RibbonItem[]){ RB_UL_SOLID, RB_UL_DASHED }, 2);
     Separator(&c);
     SmallColumn(&c, (RibbonItem[]){ RB_DOUBLE, RB_ARROW, RB_ORTHO }, 3);
+    SmallColumnRows(&c, (RibbonItem[]){ RB_CONN_RESET }, 1, 3);
     Separator(&c);
     AlignBlock(&c);
     Separator(&c);
@@ -621,6 +637,23 @@ static void FolderIcon(Rectangle b, Color col)
                      { b.x + 21, b.y + 6.5f }, { b.x + 21, b.y + 19 }, { b.x + 1, b.y + 19 } };
     GfxStrokePolygon(p, 6, 1.4f, col);
     DrawLineEx((Vector2){ b.x + 1, b.y + 9.5f }, (Vector2){ b.x + 21, b.y + 9.5f }, 1.2f, col);
+}
+
+// Restablecer: arco casi completo con una punta de flecha en un extremo (como "volver a empezar")
+static void ResetIcon(Rectangle b, Color col)
+{
+    Vector2 c = { b.x + 8, b.y + 8.5f };
+    DrawRing(c, 5.0f, 6.3f, -40, 250, 30, col);
+    // Punta en el extremo de -40° (arriba a la derecha), apuntando hacia el hueco de arriba
+    float   a   = -40.0f * DEG2RAD;
+    Vector2 end = { c.x + cosf(a) * 5.65f, c.y + sinf(a) * 5.65f };
+    Vector2 d   = { sinf(a), -cosf(a) };   // tangente, hacia el hueco
+    Vector2 n   = { -d.y, d.x };
+    Vector2 tip = { end.x + d.x * 1.2f, end.y + d.y * 1.2f };
+    Vector2 w1  = { tip.x - d.x * 2.6f + n.x * 2.6f, tip.y - d.y * 2.6f + n.y * 2.6f };
+    Vector2 w2  = { tip.x - d.x * 2.6f - n.x * 2.6f, tip.y - d.y * 2.6f - n.y * 2.6f };
+    DrawLineEx(w1, tip, 1.4f, col);
+    DrawLineEx(w2, tip, 1.4f, col);
 }
 
 // Reloj: esfera y dos agujas
@@ -873,6 +906,7 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_NEW:       NewFileIcon(box, col); break;
         case RB_OPEN:      FolderIcon(box, col); break;
         case RB_RECENT:    ClockIcon(box, col); break;
+        case RB_CONN_RESET: ResetIcon(box, col); break;
         case RB_SAVE:      FloppyIcon(box, false, col); break;
         case RB_SAVE_AS:   FloppyIcon(box, true, col); break;
         case RB_EXPORT_PDF: PdfIcon(box, col); break;

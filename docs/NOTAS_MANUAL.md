@@ -240,3 +240,19 @@ porque pueden sorprender al usuario, aunque no son fallos.
   otra aplicación → Entia.exe, con "Usar siempre". (El programa no lo hace solo: no toca el
   registro de Windows.)
 - Icono propio: el programa, la ventana y la barra de tareas usan el icono de Entia.
+
+## Edición: flechas, restablecer y ajustar a la selección
+- **Flechas:** mueven lo seleccionado 1 mm; con **Mayús**, 5 mm (lo que mide la rejilla).
+  Manteniendo pulsado se repite, y todo el recorrido se deshace de una vez (Ctrl+Z). No se
+  sale de la hoja. Si solo hay conexiones seleccionadas, no hacen nada.
+- **Restablecer** (Inicio, junto a Doble/Flecha/Ortogonal, o la tecla **R**): las conexiones
+  seleccionadas pierden sus dobleces, y los extremos y la etiqueta vuelven a colocarse solos.
+  Se conservan el tipo de línea, la etiqueta y el modo ortogonal.
+- **Ctrl+1:** amplía y centra lo seleccionado (como mucho al 200 %). Sin nada seleccionado,
+  todo lo dibujado. **Ctrl+0** sigue ajustando la hoja entera. (Ctrl+Mayús+0 no se puede usar:
+  Windows lo reserva para cambiar el idioma del teclado y Entia no recibe la Mayús.)
+- **Ayuda de los símbolos:** dejando el ratón quieto sobre un símbolo del panel sale qué
+  representa en el modelo ER.
+- **Pestañas:** se pueden cambiar de sitio arrastrándolas a un lado.
+- La barra de estado corta su texto con "..." si no cabe antes del zoom.
+- El ancho mínimo de la ventana pasa a 1140 (para que quepa "Restablecer").

@@ -1,3 +1,5 @@
+#include <string.h>
+#include <math.h>
 #include <stdlib.h>
 #include "selection.h"
 
@@ -122,6 +124,62 @@ void SelMove(const Selection *sel, Document *doc, Vector2 delta)
             c->points[k].y += delta.y;
         }
     }
+}
+
+bool SelNudge(const Selection *sel, Document *doc, Vector2 delta)
+{
+    Rectangle g;
+    if (!SelBounds(sel, doc, &g)) return false;
+    Vector2 page = PageGetSize(doc->page);
+    // Sin salirse de la hoja (si ya estaba fuera por ese lado, no se mueve hacia fuera)
+    if (delta.x < 0.0f) delta.x = fmaxf(delta.x, fminf(0.0f, -g.x));
+    if (delta.x > 0.0f) delta.x = fminf(delta.x, fmaxf(0.0f, page.x - (g.x + g.width)));
+    if (delta.y < 0.0f) delta.y = fmaxf(delta.y, fminf(0.0f, -g.y));
+    if (delta.y > 0.0f) delta.y = fminf(delta.y, fmaxf(0.0f, page.y - (g.y + g.height)));
+    if (fabsf(delta.x) < 0.001f && fabsf(delta.y) < 0.001f) return false;
+    SelMove(sel, doc, delta);
+    return true;
+}
+
+bool SelResetConnections(const Selection *sel, Document *doc)
+{
+    bool any = false;
+    for (int i = 0; i < sel->count; i++) {
+        int index = DocFindConnectionById(doc, sel->ids[i]);
+        if (index < 0) continue;
+        Connection *c = &doc->conns[index];
+        c->pointCount   = 0;   // (como una conexión recién creada)
+        memset(c->points, 0, sizeof c->points);
+        c->fromAnchored = c->toAnchored = false;
+        c->fromAnchor   = c->toAnchor   = (Vector2){ 0, 0 };
+        c->labelPlaced  = false;
+        c->labelT       = 0.0f;
+        c->labelOffset  = (Vector2){ 0, 0 };
+        any = true;
+    }
+    return any;
+}
+
+static void Grow(bool *found, float *x0, float *y0, float *x1, float *y1, Rectangle b)
+{
+    if (!*found) { *x0 = b.x; *y0 = b.y; *x1 = b.x + b.width; *y1 = b.y + b.height; *found = true; return; }
+    *x0 = fminf(*x0, b.x);            *y0 = fminf(*y0, b.y);
+    *x1 = fmaxf(*x1, b.x + b.width);  *y1 = fmaxf(*y1, b.y + b.height);
+}
+
+bool DocContentBounds(const Document *doc, Rectangle *out)
+{
+    bool  found = false;
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    for (int i = 0; i < doc->count; i++) Grow(&found, &x0, &y0, &x1, &y1, ShapeVisualBounds(&doc->shapes[i]));
+    for (int i = 0; i < doc->connCount; i++) {
+        const Connection *c = &doc->conns[i];
+        for (int k = 0; k < c->pointCount; k++)
+            Grow(&found, &x0, &y0, &x1, &y1, (Rectangle){ c->points[k].x, c->points[k].y, 0, 0 });
+        if (c->label[0] != '\0') Grow(&found, &x0, &y0, &x1, &y1, DocConnectionLabelBounds(doc, c));
+    }
+    if (found) *out = (Rectangle){ x0, y0, x1 - x0, y1 - y0 };
+    return found;
 }
 
 // Símbolos seleccionados (índices en el documento) y la caja visible de cada uno

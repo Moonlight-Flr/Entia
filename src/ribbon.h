@@ -27,6 +27,7 @@ typedef enum {
     RB_EXPORT_PDF, RB_PNG_HD, RB_PNG_FULLHD, RB_PNG_2K,
     RB_COPY_IMAGE, RB_CROP_EXPORT,            // copiar como imagen · exportar solo el diagrama
     RB_RECENT,                                // lista de diagramas recientes
+    RB_CONN_RESET,                            // restablecer las conexiones seleccionadas
     RB_ALIGN_LEFT, RB_ALIGN_CENTER, RB_ALIGN_RIGHT,     // Inicio: alinear...
     RB_ALIGN_TOP, RB_ALIGN_MIDDLE, RB_ALIGN_BOTTOM,
     RB_DISTRIBUTE_H, RB_DISTRIBUTE_V,                   // ...y repartir

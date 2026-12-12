@@ -1,3 +1,4 @@
+#include <math.h>
 #include <string.h>
 #include "canvas.h"
 #include "fonts.h"
@@ -8,6 +9,8 @@
 
 #define ZOOM_MIN          0.10f
 #define ZOOM_MAX          4.00f
+#define FIT_RECT_MAX      2.00f   // "ajustar a la selección" no amplía más...
+#define FIT_RECT_PADDING  60.0f   // ...y deja este margen (para los puntos de la selección)
 #define FIT_PADDING       24.0f   // margen alrededor de la hoja al ajustar
 #define SCROLL_STEP       60.0f   // píxeles de pantalla por "clic" de rueda
 #define WHEEL_ZOOM_STEP   0.10f   // cada clic de Ctrl+rueda cambia el zoom un 10 %
@@ -55,6 +58,16 @@ void CanvasViewFit(CanvasView *v, Rectangle area, Vector2 pageSize)
     float sy = (area.height - 2.0f * FIT_PADDING) / pageSize.y;
     v->zoom    = Clampf((sx < sy) ? sx : sy, ZOOM_MIN, ZOOM_MAX);
     v->center  = (Vector2){ pageSize.x / 2.0f, pageSize.y / 2.0f };
+    v->panning = false;
+}
+
+void CanvasViewFitRect(CanvasView *v, Rectangle area, Rectangle r)
+{
+    float w = fmaxf(r.width, 1.0f), h = fmaxf(r.height, 1.0f);
+    float sx = (area.width  - 2.0f * FIT_RECT_PADDING) / w;
+    float sy = (area.height - 2.0f * FIT_RECT_PADDING) / h;
+    v->zoom    = Clampf((sx < sy) ? sx : sy, ZOOM_MIN, FIT_RECT_MAX);
+    v->center  = (Vector2){ r.x + r.width / 2.0f, r.y + r.height / 2.0f };
     v->panning = false;
 }
 

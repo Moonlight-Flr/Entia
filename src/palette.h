@@ -28,4 +28,7 @@ void      PaletteUpdate(Rectangle panel);
 // Dibuja las filas. 'activeIndex' se resalta (lo elegido para colocar o conectar), o -1
 void      PaletteDraw(Rectangle panel, int activeIndex);
 
+// Qué representa el símbolo bajo el ratón (tras un momento quieto encima). Encima de todo
+void      PaletteDrawTooltip(Rectangle panel);
+
 #endif

@@ -148,12 +148,14 @@ void UiDrawStatusBar(Rectangle r, int zoomPercent, const char *toolName,
 {
     UiDrawPanel(r, COL_PANEL, COL_PANEL_BORDER, UI_RADIUS);
 
-    // Izquierda: herramienta activa
-    int fs = 14;
-    DrawUiText(toolName, r.x + 14, r.y + (r.height - fs) / 2, fs, COL_TEXT_MUTED);
-
     // Derecha: control de zoom  [ajustar]  [−] 100% [+]
     ZoomControls zc = UiStatusZoomControls(r);
+
+    // Izquierda: herramienta activa o ayuda (cortada con "..." si no cabe antes del zoom)
+    int  fs = 14;
+    char fitted[512];
+    UiEllipsize(toolName, fs, zc.fit.x - 16.0f - (r.x + 14), fitted, sizeof fitted);
+    DrawUiText(fitted, r.x + 14, r.y + (r.height - fs) / 2, fs, COL_TEXT_MUTED);
 
     if (CheckCollisionPointRec(GetMousePosition(), zc.fit))
         UiDrawPanel(zc.fit, COL_HOVER, BLANK, 4.0f);

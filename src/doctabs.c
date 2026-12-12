@@ -123,3 +123,14 @@ void DocTabRestart(DocTab *tab)
     tab->shownPage = tab->doc.page;
     tab->needsFit  = true;
 }
+
+void DocTabsMove(DocTabs *t, int from, int to)
+{
+    if (from < 0 || from >= t->count || to < 0 || to >= t->count || from == to) return;
+    DocTab *active = t->items[t->active];
+    DocTab *moving = t->items[from];
+    if (from < to) memmove(&t->items[from], &t->items[from + 1], (size_t)(to - from) * sizeof t->items[0]);
+    else           memmove(&t->items[to + 1], &t->items[to], (size_t)(from - to) * sizeof t->items[0]);
+    t->items[to] = moving;
+    for (int i = 0; i < t->count; i++) if (t->items[i] == active) t->active = i;
+}
