@@ -1,3 +1,6 @@
+# Entia — editor de diagramas entidad-relación
+# © 2026 Moonlight
+
 cmake_minimum_required(VERSION 3.20)
 project(Entia C)
 

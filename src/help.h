@@ -1,7 +1,8 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef HELP_H
 #define HELP_H
-
-#include "raylib.h"
 
 // ---------- Ventana de atajos (F1) ----------
 // Es una ventana aparte, como cualquier otra: se puede mover fuera de Entia, poner en otra
@@ -13,9 +14,5 @@
 
 // El "main" de esa copia: abre la ventana y vuelve al cerrarla
 int   HelpWindowRun(unsigned parentPid, int monitor);
-
-// ---------- Lista de atajos (igual que docs/ATAJOS.md) ----------
-float HelpListHeight(float width);                 // alto total con ese ancho
-void  HelpListDraw(Rectangle area, float scroll);  // dibuja lo que cae dentro de 'area'
 
 #endif

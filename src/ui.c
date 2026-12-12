@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <string.h>
 #include <stdio.h>
 #include "ui.h"

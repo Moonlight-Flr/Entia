@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef CANVAS_H
 #define CANVAS_H
 
@@ -23,8 +26,6 @@ void     CanvasViewFit(CanvasView *v, Rectangle area, Vector2 pageSize);
 // sin pasar del 200 % (un símbolo solo no se ve enorme)
 void     CanvasViewFitRect(CanvasView *v, Rectangle area, Rectangle r);
 
-// Cambia el zoom manteniendo fijo el punto de la pantalla indicado
-void     CanvasViewZoomAt(CanvasView *v, Rectangle area, Vector2 screenPoint, float newZoom);
 
 // Fija un zoom concreto (1.0 = 100 %), centrado en el área. Se limita a 10 %-400 %
 void     CanvasViewSetZoom(CanvasView *v, Rectangle area, float zoom);

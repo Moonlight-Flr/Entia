@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef RECENTMENU_H
 #define RECENTMENU_H
 

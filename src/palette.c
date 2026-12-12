@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <stdio.h>
 #include <string.h>
 #include "palette.h"
@@ -62,7 +65,6 @@ static double hoverStart = 0.0;
 
 static float scrollOffset = 0.0f;
 
-int       PaletteItemCount(void)          { return ITEM_COUNT; }
 bool      PaletteItemIsShape(int index)   { return ITEMS[index].isShape; }
 ShapeType PaletteItemType(int index)      { return ITEMS[index].shape; }
 ConnKind  PaletteItemConn(int index)      { return ITEMS[index].conn; }
@@ -90,7 +92,8 @@ static float MaxScroll(Rectangle panel)
     return (extra > 0.0f) ? extra : 0.0f;
 }
 
-Rectangle PaletteItemRect(Rectangle panel, int index)
+// Rectángulo de la fila 'index' dentro del panel (ya con el desplazamiento aplicado)
+static Rectangle PaletteItemRect(Rectangle panel, int index)
 {
     float top = panel.y + CONTENT_TOP - scrollOffset;
     float y   = (index < SHAPE_COUNT)

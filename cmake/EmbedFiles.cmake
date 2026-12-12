@@ -1,3 +1,6 @@
+# Entia — editor de diagramas entidad-relación
+# © 2026 Moonlight
+
 # embed_files(OUTPUT <archivo .c> FILES <ruta> <símbolo> [<ruta> <símbolo> ...])
 #
 # Convierte archivos binarios (fuentes, iconos...) en arrays de C para incrustarlos

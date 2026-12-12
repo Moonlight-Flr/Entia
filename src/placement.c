@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <stddef.h>
 #include "placement.h"
 #include "settings.h"
@@ -67,7 +70,6 @@ void PlacementCancel(Placement *p)
     PlacementInit(p);
 }
 
-bool PlacementIsArmed(const Placement *p)  { return p->armedIndex >= 0; }
 bool PlacementIsActive(const Placement *p) { return CurrentIndex(p) >= 0; }
 
 int PlacementHighlightIndex(const Placement *p)

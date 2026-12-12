@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef RIBBON_H
 #define RIBBON_H
 
@@ -124,8 +127,6 @@ void         RibbonSetExtensionNumbers(Ribbon *r, const char *const *labels, con
 // ¿Se está escribiendo en alguno de los campos de la barra?
 bool         RibbonIsTyping(const Ribbon *r);
 
-// Deja de escribir en el campo (sin aplicar nada)
-void         RibbonCancelTyping(Ribbon *r);
 
 // Procesa el ratón (y el campo si se está escribiendo en él) para los botones de la pestaña 'tab'
 RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, int tab, const RibbonState *state);

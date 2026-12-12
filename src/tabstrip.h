@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef TABSTRIP_H
 #define TABSTRIP_H
 

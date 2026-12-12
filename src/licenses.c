@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include "licenses.h"
 
 // Textos de las licencias de lo que Entia lleva dentro (fuentes y raylib).

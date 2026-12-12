@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -171,13 +174,15 @@ static void Measure(float width)
     cachedTotal = total + PAD;
 }
 
-float HelpListHeight(float width)
+// Alto total de la lista de atajos con ese ancho
+static float HelpListHeight(float width)
 {
     Measure(width);
     return cachedTotal;
 }
 
-void HelpListDraw(Rectangle area, float scroll)
+// Dibuja la parte de la lista de atajos que cae dentro de 'area'
+static void HelpListDraw(Rectangle area, float scroll)
 {
     Measure(area.width);
     float keyX = area.x + PAD, actionX = keyX + KeyWidth(area.width) + COL_GAP;

@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef SELECTIONTOOL_H
 #define SELECTIONTOOL_H
 
@@ -52,8 +55,6 @@ typedef struct {
 
 void SelectionToolInit(SelectionTool *t);
 
-// ¿Se está moviendo, redimensionando o rotando algo ahora mismo?
-bool SelectionToolIsBusy(const SelectionTool *t);
 
 // Cursor del ratón adecuado (flechas de redimensionar, mover...) o -1 si no aplica
 int  SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Document *doc,

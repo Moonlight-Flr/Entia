@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <stdio.h>
 #include <string.h>
 #include "about.h"
@@ -88,7 +91,7 @@ static float ExtensionsHeight(float width)
 static AboutResult MainPage(Vector2 mouse, bool click)
 {
     float     inner = BOX_W - 2 * PAD;
-    float     h     = PAD + 40 + 22 + 24 + 18 + 26 + CreditsHeight(inner) + ExtensionsHeight(inner) + 12 + BTN_H + PAD;
+    float     h     = PAD + 40 + 22 + 20 + 24 + 18 + 26 + CreditsHeight(inner) + ExtensionsHeight(inner) + 12 + BTN_H + PAD;
     Rectangle box   = { (UiScreenWidth() - BOX_W) / 2, (UiScreenHeight() - h) / 2, BOX_W, h };
     if (click && !CheckCollisionPointRec(mouse, box)) return ABOUT_CLOSE;   // clic fuera
 
@@ -100,6 +103,8 @@ static AboutResult MainPage(Vector2 mouse, bool click)
     DrawUiText("Editor de diagramas entidad-relación", x, y, 14, COL_TEXT_MUTED);
     y += 22;
     DrawUiText("Versión " ENTIA_VERSION "   ·   Autor: " ENTIA_AUTHOR, x, y, 13, COL_TEXT);
+    y += 20;
+    DrawUiText(ENTIA_COPYRIGHT, x, y, 12, COL_TEXT_MUTED);
     y += 24;
     DrawLineEx((Vector2){ x, y + 6 }, (Vector2){ x + inner, y + 6 }, 1.0f, COL_PANEL_BORDER);
     y += 18;

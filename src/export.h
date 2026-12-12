@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef EXPORT_H
 #define EXPORT_H
 
@@ -14,8 +17,6 @@
 #define EXPORT_PNG_2K      2560
 #define EXPORT_MARGIN_MM   5.0f   // margen alrededor del dibujo al recortar
 
-// Zona con dibujo (más el margen, dentro de la hoja), en unidades del lienzo. false si está vacío
-bool ExportContentArea(const Document *doc, Rectangle *area);
 
 // Imagen PNG. Hoja entera: 'size' píxeles de ancho. Recortada: 'size' píxeles en su lado
 // más largo. (Si está vacío, siempre la hoja entera.) false si no se pudo crear o escribir

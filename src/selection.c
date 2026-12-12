@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
@@ -308,7 +311,8 @@ void SelDelete(Selection *sel, Document *doc)
 #define FONT_MIN  6.0f
 #define FONT_MAX 72.0f
 
-bool ShapeTypeIsAttribute(ShapeType type)
+// ¿El símbolo es un atributo (los únicos que llevan subrayado)?
+static bool ShapeTypeIsAttribute(ShapeType type)
 {
     return type == SHAPE_ATTRIBUTE || type == SHAPE_MULTIVALUED || type == SHAPE_DERIVED;
 }

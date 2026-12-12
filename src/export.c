@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <stdio.h>
 #include <stdlib.h>
 #include "export.h"
@@ -41,7 +44,8 @@ static Image RenderRegion(const Document *doc, Rectangle region, int outW, int o
     return image;
 }
 
-bool ExportContentArea(const Document *doc, Rectangle *area)
+// Zona con dibujo (más el margen, dentro de la hoja), en unidades del lienzo. false si está vacío
+static bool ExportContentArea(const Document *doc, Rectangle *area)
 {
     if (doc->count == 0 && doc->connCount == 0) return false;
 

@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include "page.h"
 
 Vector2 PageGetSize(PageSize size)
@@ -7,15 +10,5 @@ Vector2 PageGetSize(PageSize size)
         case PAGE_A3: return (Vector2){ 1587.0f, 1123.0f };   // 420 x 297 mm
         case PAGE_A4:
         default:      return (Vector2){ 1123.0f,  794.0f };   // 297 x 210 mm
-    }
-}
-
-const char *PageGetName(PageSize size)
-{
-    switch (size) {
-        case PAGE_A5: return "A5";
-        case PAGE_A3: return "A3";
-        case PAGE_A4:
-        default:      return "A4";
     }
 }

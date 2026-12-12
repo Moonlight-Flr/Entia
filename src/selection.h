@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef SELECTION_H
 #define SELECTION_H
 
@@ -85,8 +88,6 @@ typedef struct {
 // los símbolos y etiquetas (con texto) del diagrama (la barra lo aplica entonces a todos)
 void SelGetInfo(const Selection *sel, const Document *doc, SelInfo *out);
 
-// ¿El símbolo es un atributo (los únicos que llevan subrayado)?
-bool ShapeTypeIsAttribute(ShapeType type);
 
 // Tamaño de letra de los símbolos y de las etiquetas de las conexiones seleccionados (o de
 // todos, si no hay selección). 'delta' != 0: suma ese valor a cada uno; si no, pone 'size'.

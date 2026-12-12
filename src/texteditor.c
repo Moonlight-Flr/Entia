@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <stddef.h>
 #include <string.h>
 #include "texteditor.h"
@@ -288,7 +291,8 @@ void TextEditorCommit(TextEditor *e, Document *doc)
     Finish(e);
 }
 
-void TextEditorCancel(TextEditor *e, Document *doc)
+// Termina descartando los cambios (vuelve el texto original)
+static void TextEditorCancel(TextEditor *e, Document *doc)
 {
     int   capacity;
     char *text = EditedText(e, doc, &capacity);

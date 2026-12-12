@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef TEXTINPUT_H
 #define TEXTINPUT_H
 

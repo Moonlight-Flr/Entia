@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -485,7 +488,8 @@ void RibbonInit(Ribbon *r)
 
 bool RibbonIsTyping(const Ribbon *r) { return r->input.active; }
 
-void RibbonCancelTyping(Ribbon *r)
+// Deja de escribir en el campo (sin aplicar nada)
+static void RibbonCancelTyping(Ribbon *r)
 {
     TextInputCancel(&r->input);
     r->editing = RB_NONE;

@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <math.h>
 #include <string.h>
 #include "canvas.h"
@@ -72,7 +75,8 @@ void CanvasViewFitRect(CanvasView *v, Rectangle area, Rectangle r)
     v->panning = false;
 }
 
-void CanvasViewZoomAt(CanvasView *v, Rectangle area, Vector2 screenPoint, float newZoom)
+// Cambia el zoom manteniendo fijo el punto de la pantalla indicado
+static void CanvasViewZoomAt(CanvasView *v, Rectangle area, Vector2 screenPoint, float newZoom)
 {
     newZoom = Clampf(newZoom, ZOOM_MIN, ZOOM_MAX);
 

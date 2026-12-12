@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef TEXTEDITOR_H
 #define TEXTEDITOR_H
 
@@ -29,8 +32,6 @@ bool TextEditorBegin(TextEditor *e, Document *doc, int targetId);
 // al principio y al final del texto)
 void TextEditorCommit(TextEditor *e, Document *doc);
 
-// Termina descartando los cambios (vuelve el texto original)
-void TextEditorCancel(TextEditor *e, Document *doc);
 
 // Procesa el teclado. Llamar en cada fotograma mientras e->active sea true
 void TextEditorUpdate(TextEditor *e, Document *doc);

@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef PLACEMENT_H
 #define PLACEMENT_H
 
@@ -19,8 +22,6 @@ typedef struct {
 void PlacementInit(Placement *p);
 void PlacementCancel(Placement *p);
 
-// ¿Hay un símbolo elegido esperando un clic en la hoja?
-bool PlacementIsArmed(const Placement *p);
 
 // ¿Se está colocando algo (elegido o arrastrando)?
 bool PlacementIsActive(const Placement *p);

@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #ifndef EMBEDDED_FONTS_H
 #define EMBEDDED_FONTS_H
 

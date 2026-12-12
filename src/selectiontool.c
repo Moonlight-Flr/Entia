@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <stddef.h>
 #include <math.h>
 #include "selectiontool.h"
@@ -501,13 +504,6 @@ void SelectionToolInit(SelectionTool *t)
     t->guideOn[0]         = t->guideOn[1] = false;
     t->segIndex           = -1;
     t->segCount           = 0;
-}
-
-bool SelectionToolIsBusy(const SelectionTool *t)
-{
-    return t->mode == SELECT_MOVING || t->mode == SELECT_RESIZING || t->mode == SELECT_ROTATING ||
-           t->mode == SELECT_BENDING || t->mode == SELECT_ENDPOINT || t->mode == SELECT_LABEL ||
-           t->mode == SELECT_SEGMENT;
 }
 
 int SelectionToolCursor(const SelectionTool *t, const Selection *sel, const Document *doc,

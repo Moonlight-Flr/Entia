@@ -1,3 +1,6 @@
+// Entia — editor de diagramas entidad-relación
+// © 2026 Moonlight
+
 #include <stdlib.h>
 #include "fonts.h"
 #include "embedded_fonts.h"
@@ -31,6 +34,12 @@ static Font LoadEmbedded(const unsigned char *data, unsigned int size, int pixel
 {
     Font f = LoadFontFromMemory(".ttf", data, (int)size, pixelSize, codepoints, codepointCount);
     if (f.texture.id == 0) return GetFontDefault();   // si algo falla, al menos se ve texto
+    // Las letras ya están en la textura: la copia de cada una en memoria no hace falta para
+    // dibujar ni medir texto (solo la usan funciones de raylib que Entia no usa), así que se suelta
+    for (int i = 0; i < f.glyphCount; i++) {
+        UnloadImage(f.glyphs[i].image);
+        f.glyphs[i].image = (Image){ 0 };
+    }
     return f;
 }
 
