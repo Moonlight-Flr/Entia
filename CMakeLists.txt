@@ -1,5 +1,6 @@
 # Entia — editor de diagramas entidad-relación
 # © 2026 Moonlight
+# SPDX-License-Identifier: MIT
 
 cmake_minimum_required(VERSION 3.20)
 project(Entia C)
@@ -23,6 +24,9 @@ FetchContent_Declare(
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
 )
 FetchContent_MakeAvailable(raylib)
+# Los avisos del compilador dentro del código de raylib no son nuestros (ni los podemos
+# arreglar): se ocultan. Los de Entia se siguen viendo (-Wall -Wextra, más abajo)
+target_compile_options(raylib PRIVATE -w)
 
 # --- Fuentes tipográficas: se incrustan dentro del .exe ---
 set(FONT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts")
@@ -71,3 +75,18 @@ endif()
 if(MINGW)
     target_link_options(Entia PRIVATE -static)
 endif()
+
+# --- Versión final (variante Release) ---
+# CMake ya la compila optimizada (-O3) y sin comprobaciones de depuración (NDEBUG). Además:
+#  - sin la ventana negra de consola detrás (-mwindows: programa de ventanas de Windows)
+#  - sin la información de depuración dentro del .exe (-s): pesa bastante menos
+# (La variante Debug sigue igual: con consola, para ver los mensajes de raylib)
+if(MINGW)
+    target_link_options(Entia PRIVATE "$<$<CONFIG:Release>:-mwindows;-s>")
+endif()
+
+# Junto al .exe, las licencias de lo que lleva dentro (raylib, Inter, Arimo): hay que
+# distribuirlas con el programa
+add_custom_command(TARGET Entia POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/docs/LICENCIAS.md" "$<TARGET_FILE_DIR:Entia>/LICENCIAS.md")

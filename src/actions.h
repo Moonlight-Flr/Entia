@@ -1,5 +1,6 @@
 // Entia — editor de diagramas entidad-relación
 // © 2026 Moonlight
+// SPDX-License-Identifier: MIT
 
 #ifndef ACTIONS_H
 #define ACTIONS_H

@@ -1,5 +1,6 @@
 # Entia — editor de diagramas entidad-relación
 # © 2026 Moonlight
+# SPDX-License-Identifier: MIT
 
 # embed_files(OUTPUT <archivo .c> FILES <ruta> <símbolo> [<ruta> <símbolo> ...])
 #

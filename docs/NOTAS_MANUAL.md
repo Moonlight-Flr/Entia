@@ -282,3 +282,21 @@ porque pueden sorprender al usuario, aunque no son fallos.
   y el cursor de texto, que parpadea igual mientras se escribe.
 - Minimizada, casi no gasta. La ventana de atajos (F1) también descansa (comprueba el tema
   diez veces por segundo, como antes).
+
+## Versión final (Release)
+- En VS Code: abajo, en la barra de CMake, cambiar la variante de **Debug** a **Release**
+  (o Ctrl+Mayús+P → "CMake: Select Variant" → Release) y compilar.
+- La variante Release sale optimizada, sin la ventana negra de consola y sin información de
+  depuración (el .exe pesa mucho menos). Junto al .exe se copia `LICENCIAS.md`.
+- Debug sigue igual que siempre (con consola, para ver los mensajes al probar).
+- Para repartir Entia basta con `Entia.exe` y `LICENCIAS.md` (y, si se quiere, una carpeta
+  `extensiones` con las que se quieran incluir).
+
+## Licencia y publicación
+- Entia es software libre bajo la **licencia MIT** (archivo `LICENSE` en la raíz). Se ve en
+  Acerca de y su texto completo en Licencias (la primera). `LICENCIAS.md`, que va junto al .exe,
+  incluye la de Entia y las de raylib, Inter y Arimo.
+- Cada archivo de código lleva su cabecera: autor y `SPDX-License-Identifier: MIT`.
+- raylib se compila con sus opciones de siempre, pero sin mostrar sus avisos (son de su código,
+  no del de Entia).
+- `README.md` (raíz): la presentación del proyecto en GitHub.

@@ -1,5 +1,6 @@
 // Entia — editor de diagramas entidad-relación
 // © 2026 Moonlight
+// SPDX-License-Identifier: MIT
 
 #ifndef DOCTABS_H
 #define DOCTABS_H

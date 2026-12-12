@@ -1,5 +1,6 @@
 // Entia — editor de diagramas entidad-relación
 // © 2026 Moonlight
+// SPDX-License-Identifier: MIT
 
 #include <stdio.h>
 #include <string.h>
@@ -104,7 +105,7 @@ static AboutResult MainPage(Vector2 mouse, bool click)
     y += 22;
     DrawUiText("Versión " ENTIA_VERSION "   ·   Autor: " ENTIA_AUTHOR, x, y, 13, COL_TEXT);
     y += 20;
-    DrawUiText(ENTIA_COPYRIGHT, x, y, 12, COL_TEXT_MUTED);
+    DrawUiText(ENTIA_COPYRIGHT "   ·   Licencia " ENTIA_LICENSE " (software libre)", x, y, 12, COL_TEXT_MUTED);
     y += 24;
     DrawLineEx((Vector2){ x, y + 6 }, (Vector2){ x + inner, y + 6 }, 1.0f, COL_PANEL_BORDER);
     y += 18;

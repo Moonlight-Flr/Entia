@@ -1,5 +1,6 @@
 // Entia — editor de diagramas entidad-relación
 // © 2026 Moonlight
+// SPDX-License-Identifier: MIT
 
 #if !defined(_WIN32)
 #define _DEFAULT_SOURCE           // popen, pclose, readlink, flock...

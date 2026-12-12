@@ -1,5 +1,6 @@
 // Entia — editor de diagramas entidad-relación
 // © 2026 Moonlight
+// SPDX-License-Identifier: MIT
 
 #include <math.h>
 #include <stdio.h>
@@ -134,6 +135,10 @@ static bool OverPanelEdge(Rectangle panel, Vector2 mouse)
 
 int main(int argc, char **argv)
 {
+#if defined(NDEBUG)
+    SetTraceLogLevel(LOG_WARNING);   // versión final: raylib solo cuenta avisos y errores (no hay consola)
+#endif
+
     // ¿Es la copia que muestra la ventana de atajos? (Entia se lanza así a sí mismo con F1)
     if (argc >= 3 && strcmp(argv[1], HELP_WINDOW_ARG) == 0) {
         unsigned parent  = 0;
