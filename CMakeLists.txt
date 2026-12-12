@@ -56,9 +56,12 @@ endif()
 # Avisos del compilador: ayudan a detectar errores pronto
 target_compile_options(Entia PRIVATE -Wall -Wextra)
 
-# En Windows: las ventanas estándar de Guardar y Abrir (comdlg32)
+# En Windows: las ventanas estándar de Guardar y Abrir (comdlg32), leer los archivos que se
+# pasan al programa (shell32) y el icono (se llama GLFW_ICON para que la ventana lo use también)
 if(WIN32)
-    target_link_libraries(Entia PRIVATE comdlg32)
+    enable_language(RC)
+    target_sources(Entia PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon/entia.rc")
+    target_link_libraries(Entia PRIVATE comdlg32 shell32)
 endif()
 
 # En Windows: enlazado estático -> un solo .exe sin DLLs extra

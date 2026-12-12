@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,6 +33,8 @@
 #include "docfile.h"
 #include "tabstrip.h"
 #include "extensions.h"
+#include "recent.h"
+#include "recentmenu.h"
 
 #define NOTICE_SECONDS        5.0    // tiempo que se ve el aviso tras guardar o exportar
 #define NOTICE_FADE           0.35   // segundos que tarda en aparecer y en desvanecerse
@@ -70,6 +73,7 @@ static RibbonState MakeRibbonState(const History *history, Tool tool, const Sele
     st.page         = doc->page;
     st.cropExport   = SettingsGet()->cropExport;
     st.helpOpen     = helpOpen;
+    st.recentCount  = RecentCount();
     for (int i = 0; i < ExtensionsToggleCount() && i < RIBBON_EXT_MAX; i++) st.extOn[i] = ExtensionsToggleOn(i);
     for (int i = 0; i < ExtensionsNumberCount() && i < RIBBON_EXTNUM_MAX; i++) {
         ExtensionsNumberText(i, st.extNumText[i], sizeof st.extNumText[i]);
@@ -178,6 +182,66 @@ static void ToggleHelpWindow(PlatformProcess *help)
         PlatformShowError("No se pudo abrir la ventana de atajos.");
 }
 
+// ---------- Abrir diagramas por su ruta ----------
+// (desde la ventana Abrir, Recientes, arrastrando archivos a la ventana o al .exe, o los que
+// manda otra copia de Entia). Se apuntan y se abren al principio del fotograma siguiente
+#define OPEN_QUEUE_MAX 16
+
+typedef struct {
+    char paths[OPEN_QUEUE_MAX][PLATFORM_PATH_MAX];
+    int  count;
+} OpenQueue;
+
+static void QueueOpen(OpenQueue *q, const char *path)
+{
+    if (q->count < OPEN_QUEUE_MAX && path[0] != '\0')
+        snprintf(q->paths[q->count++], PLATFORM_PATH_MAX, "%s", path);
+}
+
+static bool IsEntiaPath(const char *path)
+{
+    const char *ext = ".entia";
+    size_t n = strlen(path), e = strlen(ext);
+    if (n <= e) return false;
+    for (size_t i = 0; i < e; i++)
+        if (tolower((unsigned char)path[n - e + i]) != ext[i]) return false;
+    return true;
+}
+
+typedef enum { OPEN_DONE, OPEN_FULL, OPEN_NOT_ENTIA, OPEN_MISSING, OPEN_FAILED } OpenOutcome;
+
+// Abre 'path' en una pestaña nueva, o en la activa si es una "Sin título" sin tocar. Si ya
+// está abierto, solo se va a su pestaña. (Si el archivo está mal, FileStateLoad ya avisa)
+static OpenOutcome OpenDiagram(DocTabs *tabs, Recovery *recovery, const char *path)
+{
+    if (!IsEntiaPath(path))        return OPEN_NOT_ENTIA;
+    if (!PlatformFileExists(path)) return OPEN_MISSING;
+    int open = DocTabsFindPath(tabs, path);
+    if (open >= 0) {
+        DocTabsActivate(tabs, open);
+        return OPEN_DONE;
+    }
+    DocTab *current = DocTabsActive(tabs);
+    bool    reuse   = DocTabIsPristine(current);
+    DocTab *tab     = reuse ? current : DocTabsAdd(tabs, recovery);
+    if (tab == NULL) return OPEN_FULL;
+    if (FileStateLoad(&tab->file, &tab->doc, path)) {
+        DocTabRestart(tab);
+        FileStateOpened(&tab->file, &tab->history);
+        return OPEN_DONE;
+    }
+    if (!reuse) DocTabsClose(tabs, tabs->active, recovery);   // no se pudo: fuera la pestaña
+    return OPEN_FAILED;
+}
+
+// Nombre del archivo sin carpeta (para los avisos)
+static const char *FileNameOf(const char *path)
+{
+    const char *name = path;
+    for (const char *p = path; *p; p++) if (*p == '/' || *p == '\\') name = p + 1;
+    return name;
+}
+
 // ¿Está el ratón sobre el borde derecho del panel de símbolos (para cambiar su ancho)?
 static bool OverPanelEdge(Rectangle panel, Vector2 mouse)
 {
@@ -196,14 +260,23 @@ int main(int argc, char **argv)
         return HelpWindowRun(parent, monitor);
     }
 
+    // Archivos pasados al programa (arrastrados al .exe, "Abrir con"...). Si ya hay un Entia
+    // abierto, se le pasan a él (los abre en pestañas) y esta copia termina aquí
+    static char startPaths[OPEN_QUEUE_MAX][PLATFORM_PATH_MAX];
+    PlatformSetArgs(argc, argv);
+    int startCount = PlatformGetArgs(startPaths, OPEN_QUEUE_MAX);
+    if (PlatformInstanceForward(startPaths, startCount)) return 0;
+
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
     InitWindow(1280, 720, "Entia - Sin título");
     SetWindowMinSize(1060, 560);   // lo justo para que quepan todos los botones de Inicio
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);   // Esc no cierra la app
+    PlatformInstanceListen(GetWindowHandle());   // (para recibir lo que abran otras copias)
     FontsLoad();
     ScrollInit();
     SettingsLoad();   // preferencias guardadas (entia.cfg): imán, rejilla, modo oscuro...
+    RecentLoad();     // lista de diagramas recientes (recientes.txt)
 
     Settings  *prefs     = SettingsGet();
     int        activeTab = 1;            // 0 = Archivo, 1 = Inicio, 2 = Opciones, 3 = Ayuda
@@ -266,6 +339,12 @@ int main(int argc, char **argv)
 
     TabStrip strip;
     TabStripInit(&strip);
+
+    // Diagramas por abrir (los del arranque, primero)
+    static OpenQueue openQueue;
+    for (int i = 0; i < startCount; i++) QueueOpen(&openQueue, startPaths[i]);
+    bool showRecent = false;   // lista de Recientes (se abre tras dibujar el fotograma)
+    Texture2D recentBackground = { 0 };
 
     // Peticiones que se atienden al principio del fotograma siguiente (abrir, cerrar...)
     bool    wantNew = false, wantOpen = false;
@@ -348,8 +427,7 @@ int main(int argc, char **argv)
                 }
             }
 
-            // Abrir (Ctrl+O, Archivo > Abrir): en una pestaña nueva, o en la activa si es una
-            // "Sin título" sin tocar. Si ese archivo ya está abierto, solo se va a su pestaña
+            // Abrir (Ctrl+O, Archivo > Abrir): se elige el archivo y se apunta para abrirlo
             if (wantOpen) {
                 wantOpen = false;
                 DocTab *current = DocTabsActive(&tabs);
@@ -360,20 +438,50 @@ int main(int argc, char **argv)
                     noticeUntil = GetTime() + NOTICE_SECONDS;
                     noticeKind  = TOAST_WARNING;
                 } else if (PlatformOpenDialog(path, sizeof path)) {
-                    int open = DocTabsFindPath(&tabs, path);
-                    if (open >= 0) {
-                        DocTabsActivate(&tabs, open);
-                    } else {
-                        bool    reuse = DocTabIsPristine(current);
-                        DocTab *tab   = reuse ? current : DocTabsAdd(&tabs, &recovery);
-                        if (tab != NULL && FileStateLoad(&tab->file, &tab->doc, path)) {
-                            DocTabRestart(tab);
-                            FileStateOpened(&tab->file, &tab->history);
-                        } else if (tab != NULL && !reuse) {
-                            DocTabsClose(&tabs, tabs.active, &recovery);   // no se pudo: fuera la pestaña
-                        }
+                    QueueOpen(&openQueue, path);
+                }
+            }
+
+            // Archivos soltados sobre la ventana, y los que manda otra copia de Entia
+            if (IsFileDropped()) {
+                FilePathList dropped = LoadDroppedFiles();
+                for (unsigned i = 0; i < dropped.count; i++) QueueOpen(&openQueue, dropped.paths[i]);
+                UnloadDroppedFiles(dropped);
+            }
+            {
+                char forwarded[PLATFORM_PATH_MAX];
+                while (PlatformInstanceTake(forwarded, sizeof forwarded)) QueueOpen(&openQueue, forwarded);
+            }
+
+            // Abrir lo apuntado (cada uno en su pestaña; si ya está abierto, se va a la suya)
+            if (openQueue.count > 0 && !quitting && closingCount == 0) {
+                int notEntia = 0;
+                for (int i = 0; i < openQueue.count; i++) {
+                    const char *path = openQueue.paths[i];
+                    LeaveTab(DocTabsActive(&tabs), &editor, &placement, &connectTool, &selectTool, &zoomInput);
+                    OpenOutcome outcome = OpenDiagram(&tabs, &recovery, path);
+                    if (outcome == OPEN_DONE) {
+                        RecentAdd(path);
+                    } else if (outcome == OPEN_NOT_ENTIA) {
+                        notEntia++;
+                    } else if (outcome == OPEN_MISSING) {
+                        RecentRemove(path);
+                        snprintf(notice, sizeof notice, "No se encuentra «%.200s»: se ha movido o borrado", FileNameOf(path));
+                        noticeUntil = GetTime() + NOTICE_SECONDS;
+                        noticeKind  = TOAST_WARNING;
+                    } else if (outcome == OPEN_FULL) {
+                        snprintf(notice, sizeof notice, "Máximo %d pestañas: cierra alguna para abrir otra", DOC_TABS_MAX);
+                        noticeUntil = GetTime() + NOTICE_SECONDS;
+                        noticeKind  = TOAST_WARNING;
+                        break;   // los demás tampoco caben
                     }
                 }
+                if (notEntia > 0) {
+                    snprintf(notice, sizeof notice, "Solo se pueden abrir diagramas de Entia (.entia)");
+                    noticeUntil = GetTime() + NOTICE_SECONDS;
+                    noticeKind  = TOAST_WARNING;
+                }
+                openQueue.count = 0;
             }
 
             // Cerrar pestañas: si tienen cambios, primero se muestran y luego se pregunta
@@ -615,6 +723,7 @@ int main(int argc, char **argv)
                     ExtensionsNumberStep((act.item - RB_EXTNUM_PLUS_0) / 2, +1);
                     break;
                 case RB_ABOUT:     showAbout = true;       break;
+                case RB_RECENT:    showRecent = true;      break;
                 default: break;
             }
         }
@@ -626,6 +735,7 @@ int main(int argc, char **argv)
                 case RB_SAVE:
                 case RB_SAVE_AS:
                     if (FileStateSave(file, doc, history, fileAction == RB_SAVE_AS)) {
+                        RecentAdd(file->path);
                         char name[256];
                         FileStateName(file, name, sizeof name);
                         snprintf(notice, sizeof notice, "Guardado: %.250s.entia", name);
@@ -871,12 +981,13 @@ int main(int argc, char **argv)
                 UiDrawToast(L.canvas, notice, noticeKind, (float)((fadeIn < fadeOut) ? fadeIn : fadeOut));
             }
 
-            RibbonDrawTooltip(&ribbon);   // encima de todo
+            if (!showRecent) RibbonDrawTooltip(&ribbon);   // encima de todo (no detrás de Recientes)
             TabStripDrawTooltip(&strip, &tabs);
             ExtensionsDrawOverlays();      // lo que muestren las extensiones, encima de todo
 
             ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado
             if (showAbout) aboutBackground = AboutCaptureBackground();   // el fotograma, para verlo detrás
+            else if (showRecent) recentBackground = AboutCaptureBackground();
         EndDrawing();
         shownTab = tab;   // (para cerrar una pestaña con cambios: se pregunta cuando ya se ve)
 
@@ -885,6 +996,15 @@ int main(int argc, char **argv)
             showAbout = false;
             AboutRun(aboutBackground);
             currentCursor = MOUSE_CURSOR_DEFAULT;   // AboutRun lo deja así
+        }
+
+        // Recientes: lista desplegable con su propio bucle (vuelve al elegir o cerrarla)
+        if (showRecent) {
+            showRecent = false;
+            int pick = RecentMenuRun(recentBackground, ribbon.rects[RB_RECENT]);
+            currentCursor = MOUSE_CURSOR_DEFAULT;
+            if (pick == RECENT_MENU_CLEAR) RecentClear();
+            else if (pick >= 0)            QueueOpen(&openQueue, RecentGet(pick));
         }
     }
 
@@ -895,6 +1015,7 @@ int main(int argc, char **argv)
     RecoveryShutdown(&recovery);
     ClipboardFree(&clipboard);
     FontsUnload();
+    PlatformInstanceStop();
     CloseWindow();
     return 0;
 }

@@ -39,6 +39,7 @@ static const HelpSection SECTIONS[] = {
         { "Ctrl + Mayús + S", "Guardar como" },
         { "Ctrl + E", "Exportar a PDF" },
         { "Ctrl + Mayús + C", "Copiar el diagrama como imagen (para pegarlo en Word, apuntes...)" },
+        { "Soltar archivos .entia sobre la ventana", "Abrirlos (cada uno en su pestaña)" },
         { NULL, NULL } } },
     { "Pestañas", {
         { "Ctrl + Tab / Ctrl + Mayús + Tab", "Pestaña siguiente / anterior" },

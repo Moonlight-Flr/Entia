@@ -220,6 +220,9 @@ Texture2D AboutCaptureBackground(void)
     // Se leen los píxeles reales de la ventana (GetRenderWidth/Height). LoadImageFromScreen() no
     // sirve: los multiplica por la escala de Windows (125 %, 150 %...), lee más de lo que hay y
     // la imagen de fondo salía encogida y corrida a una esquina, con partes negras
+    // Antes, se dibuja lo que quede pendiente (lo último del fotograma, como la barra de estado,
+    // aún no está en la ventana)
+    rlDrawRenderBatchActive();
     int   w   = GetRenderWidth(), h = GetRenderHeight();
     Image img = { rlReadScreenPixels(w, h), w, h, 1, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 };
     Texture2D tex = LoadTextureFromImage(img);
@@ -256,5 +259,12 @@ void AboutRun(Texture2D background)
         if (r == ABOUT_LICENSES) { licenses = true;  scroll = 0.0f; }
         if (r == ABOUT_BACK)     { licenses = false; }
     }
+    // Un fotograma más, para que el clic o la tecla que la ha cerrado (Esc, Enter) no le llegue
+    // también al resto de Entia al volver
+    BeginDrawing();
+        DrawTexturePro(background, (Rectangle){ 0, 0, (float)background.width, (float)background.height },
+                       (Rectangle){ 0, 0, (float)GetScreenWidth(), (float)GetScreenHeight() },
+                       (Vector2){ 0, 0 }, 0.0f, WHITE);
+    EndDrawing();
     UnloadTexture(background);
 }

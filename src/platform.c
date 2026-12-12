@@ -394,6 +394,119 @@ bool PlatformLockIsHeld(const char *path)
     return ToWide(path, wide, WIDE_MAX) && GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES;
 }
 
+// ---------- Archivos de la línea de órdenes y una sola copia de Entia ----------
+#include <shellapi.h>
+
+#define INSTANCE_CLASS  L"EntiaInstancia"
+#define INSTANCE_MUTEX  L"Local\\Entia.UnaSolaCopia"
+#define MSG_OPEN_PATH   0x454E5449u   // "ENTI": abre esta ruta
+#define MSG_SHOW        0x53484F57u   // "SHOW": solo traer la ventana al frente
+#define QUEUE_MAX       16
+
+static HANDLE instanceMutex;
+static HWND   instanceWindow, instanceMain;
+static char   queue[QUEUE_MAX][PLATFORM_PATH_MAX];
+static int    queueCount;
+
+void PlatformSetArgs(int argc, char **argv) { (void)argc; (void)argv; }   // (en Windows se leen en UTF-8)
+
+int PlatformGetArgs(char (*out)[PLATFORM_PATH_MAX], int max)
+{
+    int       argc = 0, count = 0;
+    wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argv == NULL) return 0;
+    for (int i = 1; i < argc && count < max; i++) {
+        if (wcsncmp(argv[i], L"--", 2) == 0) continue;   // opciones internas (--atajos)
+        if (ToUtf8(argv[i], out[count], PLATFORM_PATH_MAX)) count++;
+    }
+    LocalFree(argv);
+    return count;
+}
+
+bool PlatformFileExists(const char *path)
+{
+    wchar_t wide[WIDE_MAX];
+    if (!ToWide(path, wide, WIDE_MAX)) return false;
+    DWORD attr = GetFileAttributesW(wide);
+    return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+static LRESULT CALLBACK InstanceProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
+{
+    if (msg == WM_COPYDATA) {
+        const COPYDATASTRUCT *cd = (const COPYDATASTRUCT *)lp;
+        if (cd->dwData == MSG_OPEN_PATH && cd->cbData > 1 && cd->cbData <= PLATFORM_PATH_MAX &&
+            queueCount < QUEUE_MAX) {
+            memcpy(queue[queueCount], cd->lpData, cd->cbData);
+            queue[queueCount][cd->cbData - 1] = '\0';
+            queueCount++;
+        }
+        return (LRESULT)instanceMain;   // quien lo envía trae esta ventana al frente
+    }
+    return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+bool PlatformInstanceForward(char (*paths)[PLATFORM_PATH_MAX], int count)
+{
+    instanceMutex = CreateMutexW(NULL, FALSE, INSTANCE_MUTEX);
+    if (instanceMutex == NULL || GetLastError() != ERROR_ALREADY_EXISTS) return false;   // somos la primera
+
+    // Ya hay un Entia: se espera a que tenga lista su ventana de mensajes (si acaba de arrancar)
+    HWND other = NULL;
+    for (int tries = 0; tries < 40 && other == NULL; tries++) {
+        other = FindWindowExW(HWND_MESSAGE, NULL, INSTANCE_CLASS, NULL);
+        if (other == NULL) Sleep(50);
+    }
+    if (other == NULL) return false;   // no responde: se abre esta copia como siempre
+
+    DWORD_PTR reply = 0;
+    for (int i = 0; i <= count; i++) {
+        COPYDATASTRUCT cd = { 0 };
+        if (i < count) {
+            cd.dwData = MSG_OPEN_PATH;
+            cd.cbData = (DWORD)strlen(paths[i]) + 1;
+            cd.lpData = paths[i];
+        } else {
+            cd.dwData = MSG_SHOW;
+        }
+        if (!SendMessageTimeoutW(other, WM_COPYDATA, 0, (LPARAM)&cd, SMTO_ABORTIFHUNG, 3000, &reply))
+            return false;
+    }
+    HWND window = (HWND)reply;
+    if (window != NULL && IsWindow(window)) {
+        if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
+        SetForegroundWindow(window);
+    }
+    return true;
+}
+
+void PlatformInstanceListen(void *window)
+{
+    instanceMain = (HWND)window;
+    WNDCLASSW wc = { 0 };
+    wc.lpfnWndProc   = InstanceProc;
+    wc.hInstance     = GetModuleHandleW(NULL);
+    wc.lpszClassName = INSTANCE_CLASS;
+    RegisterClassW(&wc);
+    instanceWindow = CreateWindowExW(0, INSTANCE_CLASS, L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, wc.hInstance, NULL);
+}
+
+bool PlatformInstanceTake(char *out, int outSize)
+{
+    if (queueCount == 0) return false;
+    snprintf(out, (size_t)outSize, "%s", queue[0]);
+    memmove(queue, queue + 1, (size_t)(--queueCount) * sizeof queue[0]);
+    return true;
+}
+
+void PlatformInstanceStop(void)
+{
+    if (instanceWindow != NULL) DestroyWindow(instanceWindow);
+    if (instanceMutex != NULL)  CloseHandle(instanceMutex);
+    instanceWindow = NULL;
+    instanceMutex  = NULL;
+}
+
 #else
 // =====================================================================================
 // Linux (y otros): ventanas de zenity
@@ -685,4 +798,31 @@ bool PlatformLockIsHeld(const char *path)
     close(fd);
     return held;
 }
+// ---------- Archivos de la línea de órdenes y una sola copia de Entia ----------
+// (En Linux, por ahora, cada vez se abre otra copia: se hará en la fase de Linux)
+static int    savedArgc;
+static char **savedArgv;
+
+void PlatformSetArgs(int argc, char **argv) { savedArgc = argc; savedArgv = argv; }
+
+int PlatformGetArgs(char (*out)[PLATFORM_PATH_MAX], int max)
+{
+    int count = 0;
+    for (int i = 1; i < savedArgc && count < max; i++) {
+        if (strncmp(savedArgv[i], "--", 2) == 0) continue;
+        snprintf(out[count++], PLATFORM_PATH_MAX, "%s", savedArgv[i]);
+    }
+    return count;
+}
+
+bool PlatformFileExists(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+bool PlatformInstanceForward(char (*paths)[PLATFORM_PATH_MAX], int count) { (void)paths; (void)count; return false; }
+void PlatformInstanceListen(void *window) { (void)window; }
+bool PlatformInstanceTake(char *out, int outSize) { (void)out; (void)outSize; return false; }
+void PlatformInstanceStop(void) { }
 #endif

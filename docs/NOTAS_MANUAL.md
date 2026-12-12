@@ -215,9 +215,28 @@ porque pueden sorprender al usuario, aunque no son fallos.
   - Fila de arriba: alinear a la **izquierda**, **centrar en horizontal**, alinear a la **derecha**.
   - Fila del medio: alinear **arriba**, **centrar en vertical**, alinear **abajo**.
   - Fila de abajo: **repartir en horizontal** y **en vertical**.
+- Si los símbolos están en fila, alinearlos en la otra dirección los apila uno encima de otro
+  (es lo que se pide: el mismo borde para todos). Ctrl+Z los devuelve a su sitio.
 - Alinear (2 o más símbolos): toman como referencia la caja que engloba a todos. Por ejemplo,
   "a la izquierda" lleva cada uno al borde izquierdo del que está más a la izquierda.
 - Repartir (3 o más): deja la misma separación entre cada uno y el siguiente; los de los
   extremos no se mueven.
 - Cuenta lo que se ve: un triángulo ES girado se alinea por su caja girada.
 - Se puede deshacer (Ctrl+Z). Los dobleces de las conexiones se quedan donde estaban.
+
+## Abrir diagramas
+- Además de **Abrir** (Ctrl+O), un `.entia` se abre:
+  - **soltándolo sobre la ventana** de Entia (se pueden soltar varios a la vez);
+  - **soltándolo sobre el programa** (Entia.exe o su acceso directo), o con "Abrir con" de Windows.
+- Cada uno va a su pestaña (o a la "Sin título" vacía, si es la única). Si ya estaba abierto,
+  solo se va a su pestaña. Los archivos que no son `.entia` no se abren (sale un aviso).
+- **Recientes** (pestaña Archivo, junto a Abrir): los 10 últimos diagramas abiertos o guardados.
+  Los que ya no están en su sitio salen en gris: al pulsarlos avisa y se quitan de la lista.
+  Abajo, "Vaciar la lista". Se guardan en `recientes.txt`, junto a `entia.cfg`.
+- **Una sola copia de Entia:** si Entia ya está abierto y se abre otro diagrama desde fuera
+  (soltándolo sobre el programa, doble clic...), se abre en una pestaña del Entia que ya estaba,
+  que pasa al frente. Abrir el programa otra vez solo trae al frente el que ya está.
+- Que el doble clic en un `.entia` abra Entia: clic derecho en el archivo → Abrir con → Elegir
+  otra aplicación → Entia.exe, con "Usar siempre". (El programa no lo hace solo: no toca el
+  registro de Windows.)
+- Icono propio: el programa, la ventana y la barra de tareas usan el icono de Entia.

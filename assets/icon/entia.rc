@@ -1,0 +1,2 @@
+// Icono de Entia. Con el nombre GLFW_ICON lo usa también la ventana (barra de título y de tareas)
+GLFW_ICON ICON "entia.ico"

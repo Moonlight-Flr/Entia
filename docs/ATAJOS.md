@@ -4,7 +4,7 @@ Lista de trabajo con todos los atajos que tiene la app (o que tenemos reservados
 Sirve para no repetir ni pisar ninguno. La ventana de atajos de la app (F1) muestra lo mismo:
 si se cambia algo aquí, hay que cambiarlo también en `src/help.c` (tabla SECTIONS).
 
-Última actualización: paso 19 (copiar como imagen).
+Última actualización: pulido 1 (archivos: arrastrar, recientes).
 
 ---
 
@@ -18,6 +18,7 @@ si se cambia algo aquí, hay que cambiarlo también en `src/help.c` (tabla SECTI
 | Ctrl + Mayús + S | Guardar como |
 | Ctrl + E | Exportar a PDF |
 | Ctrl + Mayús + C | Copiar el diagrama como imagen (para pegarlo en Word, apuntes...) |
+| Soltar archivos .entia sobre la ventana | Abrirlos (cada uno en su pestaña) |
 
 ## Pestañas
 

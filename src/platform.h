@@ -75,6 +75,25 @@ void      PlatformListFolders(const char *directory, void (*visit)(const char *n
 // por metro (para que, al pegarla, salga a su tamaño). window: la ventana de Entia
 bool      PlatformCopyImage(const unsigned char *rgb, int width, int height, int ppm, void *window);
 
+// ¿Existe ese archivo?
+bool      PlatformFileExists(const char *path);
+
+// ---------- Archivos al arrancar y una sola copia de Entia ----------
+// Archivos que se pasan al programa (arrastrar un .entia al .exe, "Abrir con", doble clic si
+// está asociado). PlatformSetArgs guarda argc/argv al empezar (en Windows se leen de nuevo en
+// UTF-8, para las tildes). Las opciones que empiezan por "--" no cuentan
+void      PlatformSetArgs(int argc, char **argv);
+int       PlatformGetArgs(char (*out)[PLATFORM_PATH_MAX], int max);
+
+// Si ya hay un Entia abierto, le pasa estas rutas (las abre en pestañas), lo trae al frente y
+// devuelve true: entonces esta copia debe terminar sin abrir ventana. Si es el primero, false
+bool      PlatformInstanceForward(char (*paths)[PLATFORM_PATH_MAX], int count);
+
+// El primero se queda escuchando (tras crear su ventana) y recoge las rutas que le lleguen
+void      PlatformInstanceListen(void *window);
+bool      PlatformInstanceTake(char *out, int outSize);   // la siguiente (false si no hay)
+void      PlatformInstanceStop(void);
+
 // ---------- Bibliotecas (extensiones) ----------
 // Carga una biblioteca (.dll / .so). NULL si no se puede; entonces 'error' dice por qué
 void     *PlatformLibraryOpen(const char *path, char *error, int errorSize);

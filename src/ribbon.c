@@ -69,6 +69,7 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_SHRINK]       = { KIND_SMALL, true,  "Reducir letra", "Al encoger un símbolo, reducir la letra (si no, el símbolo no encoge más que su texto)" },
     [RB_NEW]          = { KIND_BIG,   false, "Nuevo",     "Diagrama nuevo, en una pestaña nueva (Ctrl+N)" },
     [RB_OPEN]         = { KIND_BIG,   false, "Abrir",     "Abrir un diagrama .entia en una pestaña nueva (Ctrl+O)" },
+    [RB_RECENT]       = { KIND_BIG,   false, "Recientes", "Diagramas abiertos o guardados hace poco" },
     [RB_SAVE]         = { KIND_BIG,   false, "Guardar",   "Guardar (Ctrl+S)" },
     [RB_SAVE_AS]      = { KIND_BIG,   false, "Guardar como", "Guardar con otro nombre o en otra carpeta (Ctrl+Mayús+S)" },
     [RB_EXPORT_PDF]   = { KIND_BIG,   false, "PDF",       "Exportar a PDF vectorial: se ve nítido a cualquier tamaño (Ctrl+E)" },
@@ -155,6 +156,7 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_PNG_2K:
         case RB_COPY_IMAGE:   *enabled = true; break;
         case RB_CROP_EXPORT:  *enabled = true; *active = st->cropExport; break;
+        case RB_RECENT:       *enabled = st->recentCount > 0; break;
         case RB_PAGE_A5:      *enabled = true; *active = (st->page == PAGE_A5); break;
         case RB_PAGE_A4:      *enabled = true; *active = (st->page == PAGE_A4); break;
         case RB_PAGE_A3:      *enabled = true; *active = (st->page == PAGE_A3); break;
@@ -318,6 +320,7 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
     if (tab == RIBBON_TAB_FILE) {
         Big(&c, RB_NEW);
         Big(&c, RB_OPEN);
+        Big(&c, RB_RECENT);
         Separator(&c);
         Big(&c, RB_SAVE);
         Big(&c, RB_SAVE_AS);
@@ -620,6 +623,16 @@ static void FolderIcon(Rectangle b, Color col)
     DrawLineEx((Vector2){ b.x + 1, b.y + 9.5f }, (Vector2){ b.x + 21, b.y + 9.5f }, 1.2f, col);
 }
 
+// Reloj: esfera y dos agujas
+static void ClockIcon(Rectangle b, Color col)
+{
+    Vector2 c = { b.x + 11, b.y + 11 };
+    DrawRing(c, 8.3f, 9.7f, 0, 360, 40, col);
+    DrawLineEx(c, (Vector2){ c.x, c.y - 5.5f }, 1.5f, col);
+    DrawLineEx(c, (Vector2){ c.x + 4.0f, c.y + 2.0f }, 1.5f, col);
+    DrawCircleV(c, 1.3f, col);
+}
+
 static void FloppyIcon(Rectangle b, bool saveAs, Color col)
 {
     float x = b.x + 2, y = b.y + 2, s = 18;
@@ -859,6 +872,7 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_GRID:      GridIcon(box, col); break;
         case RB_NEW:       NewFileIcon(box, col); break;
         case RB_OPEN:      FolderIcon(box, col); break;
+        case RB_RECENT:    ClockIcon(box, col); break;
         case RB_SAVE:      FloppyIcon(box, false, col); break;
         case RB_SAVE_AS:   FloppyIcon(box, true, col); break;
         case RB_EXPORT_PDF: PdfIcon(box, col); break;
