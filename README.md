@@ -28,8 +28,10 @@ Un solo `.exe` de unos 2 MB, sin instalación: se descomprime y se usa.
 1. Descarga el `.zip` de la última versión en [Releases](https://github.com/Moonlight-Flr/Entia/releases).
 2. Descomprímelo donde quieras y abre `Entia.exe`.
 
-Entia es portable: guarda sus preferencias, recientes y copias de recuperación junto al `.exe`
-(si esa carpeta no permite escribir, en `%LOCALAPPDATA%\Entia`). Los diagramas se guardan en
+Entia no necesita instalación: se puede llevar en un pendrive y usar en cualquier Windows. Guarda
+sus preferencias, recientes y copias de recuperación en la misma carpeta que el `.exe`. Si en esa
+carpeta no se puede escribir (por ejemplo, en `Archivos de programa`), las guarda en
+`%LOCALAPPDATA%\Entia`, y todo funciona igual. Los diagramas se guardan en
 archivos `.entia`, que son de texto: se pueden abrir con el Bloc de notas. Cómo están hechos por
 dentro: [docs/FORMATO_ENTIA.md](docs/FORMATO_ENTIA.md).
 
