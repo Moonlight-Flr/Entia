@@ -26,6 +26,9 @@ typedef enum {
     RB_NEW, RB_OPEN, RB_SAVE, RB_SAVE_AS,     // Pestaña Archivo
     RB_EXPORT_PDF, RB_PNG_HD, RB_PNG_FULLHD, RB_PNG_2K,
     RB_COPY_IMAGE, RB_CROP_EXPORT,            // copiar como imagen · exportar solo el diagrama
+    RB_ALIGN_LEFT, RB_ALIGN_CENTER, RB_ALIGN_RIGHT,     // Inicio: alinear...
+    RB_ALIGN_TOP, RB_ALIGN_MIDDLE, RB_ALIGN_BOTTOM,
+    RB_DISTRIBUTE_H, RB_DISTRIBUTE_V,                   // ...y repartir
     RB_PAGE_A5, RB_PAGE_A4, RB_PAGE_A3,       // Pestaña Opciones: hoja
     RB_ARROW_OPEN, RB_ARROW_CLOSED,           // punta de flecha
     RB_THEME_LIGHT, RB_THEME_DARK,            // aspecto de la interfaz
@@ -89,7 +92,7 @@ typedef struct {
     Rectangle   extNumLabel[RIBBON_EXTNUM_MAX];    // y su nombre (encima)
     int        tab;               // pestaña cuyos botones se muestran
     Rectangle  rects[RB_COUNT];   // zona de cada botón
-    float      separators[8];     // líneas verticales entre grupos (x)
+    float      separators[12];    // líneas verticales entre grupos (x)
     int        separatorCount;
     TextInput  input;             // campo en el que se está escribiendo (letra, ancho o alto)
     RibbonItem editing;           // cuál de ellos (RB_NONE si ninguno)

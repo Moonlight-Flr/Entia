@@ -600,6 +600,14 @@ int main(int argc, char **argv)
                 case RB_EXT_4: case RB_EXT_5: case RB_EXT_6: case RB_EXT_7:
                     ExtensionsToggleFlip(act.item - RB_EXT_0);
                     break;
+                case RB_ALIGN_LEFT:   SelAlign(selection, doc, ALIGN_LEFT);   break;
+                case RB_ALIGN_CENTER: SelAlign(selection, doc, ALIGN_CENTER); break;
+                case RB_ALIGN_RIGHT:  SelAlign(selection, doc, ALIGN_RIGHT);  break;
+                case RB_ALIGN_TOP:    SelAlign(selection, doc, ALIGN_TOP);    break;
+                case RB_ALIGN_MIDDLE: SelAlign(selection, doc, ALIGN_MIDDLE); break;
+                case RB_ALIGN_BOTTOM: SelAlign(selection, doc, ALIGN_BOTTOM); break;
+                case RB_DISTRIBUTE_H: SelDistribute(selection, doc, true);    break;
+                case RB_DISTRIBUTE_V: SelDistribute(selection, doc, false);   break;
                 case RB_EXTNUM_MINUS_0: case RB_EXTNUM_MINUS_1: case RB_EXTNUM_MINUS_2: case RB_EXTNUM_MINUS_3:
                     ExtensionsNumberStep((act.item - RB_EXTNUM_MINUS_0) / 2, -1);
                     break;

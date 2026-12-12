@@ -124,6 +124,98 @@ void SelMove(const Selection *sel, Document *doc, Vector2 delta)
     }
 }
 
+// Símbolos seleccionados (índices en el documento) y la caja visible de cada uno
+static int SelectedShapes(const Selection *sel, const Document *doc, int *indices, Rectangle *boxes, int max)
+{
+    int n = 0;
+    for (int i = 0; i < sel->count && n < max; i++) {
+        int index = DocFindById(doc, sel->ids[i]);
+        if (index < 0) continue;
+        indices[n] = index;
+        boxes[n]   = ShapeVisualBounds(&doc->shapes[index]);
+        n++;
+    }
+    return n;
+}
+
+#define ALIGN_MAX 4096   // símbolos que se alinean de una vez, como mucho
+
+bool SelAlign(const Selection *sel, Document *doc, AlignMode mode)
+{
+    static int       indices[ALIGN_MAX];
+    static Rectangle boxes[ALIGN_MAX];
+    int n = SelectedShapes(sel, doc, indices, boxes, ALIGN_MAX);
+    if (n < 2) return false;
+
+    // Caja que engloba a todos
+    float left = boxes[0].x, top = boxes[0].y;
+    float right = boxes[0].x + boxes[0].width, bottom = boxes[0].y + boxes[0].height;
+    for (int i = 1; i < n; i++) {
+        if (boxes[i].x < left) left = boxes[i].x;
+        if (boxes[i].y < top)  top  = boxes[i].y;
+        if (boxes[i].x + boxes[i].width  > right)  right  = boxes[i].x + boxes[i].width;
+        if (boxes[i].y + boxes[i].height > bottom) bottom = boxes[i].y + boxes[i].height;
+    }
+    for (int i = 0; i < n; i++) {
+        Rectangle b = boxes[i];
+        float dx = 0.0f, dy = 0.0f;
+        switch (mode) {
+            case ALIGN_LEFT:   dx = left - b.x; break;
+            case ALIGN_CENTER: dx = (left + right) / 2 - (b.x + b.width / 2); break;
+            case ALIGN_RIGHT:  dx = right - (b.x + b.width); break;
+            case ALIGN_TOP:    dy = top - b.y; break;
+            case ALIGN_MIDDLE: dy = (top + bottom) / 2 - (b.y + b.height / 2); break;
+            case ALIGN_BOTTOM: dy = bottom - (b.y + b.height); break;
+        }
+        doc->shapes[indices[i]].bounds.x += dx;
+        doc->shapes[indices[i]].bounds.y += dy;
+    }
+    return true;
+}
+
+static Rectangle *sortBoxes;   // (para ordenar por posición)
+static bool       sortHorizontal;
+
+static int CompareByPosition(const void *a, const void *b)
+{
+    Rectangle ra = sortBoxes[*(const int *)a], rb = sortBoxes[*(const int *)b];
+    float ca = sortHorizontal ? ra.x + ra.width / 2 : ra.y + ra.height / 2;
+    float cb = sortHorizontal ? rb.x + rb.width / 2 : rb.y + rb.height / 2;
+    return (ca > cb) - (ca < cb);
+}
+
+bool SelDistribute(const Selection *sel, Document *doc, bool horizontal)
+{
+    static int       indices[ALIGN_MAX], order[ALIGN_MAX];
+    static Rectangle boxes[ALIGN_MAX];
+    int n = SelectedShapes(sel, doc, indices, boxes, ALIGN_MAX);
+    if (n < 3) return false;
+
+    // De izquierda a derecha (o de arriba abajo), por su centro
+    for (int i = 0; i < n; i++) order[i] = i;
+    sortBoxes      = boxes;
+    sortHorizontal = horizontal;
+    qsort(order, (size_t)n, sizeof order[0], CompareByPosition);
+
+    // Hueco igual entre cada uno y el siguiente: el espacio del primero al último, menos lo
+    // que ocupan, repartido (si se solapan, el hueco sale negativo: se solapan lo mismo)
+    Rectangle first = boxes[order[0]], last = boxes[order[n - 1]];
+    float start = horizontal ? first.x : first.y;
+    float end   = horizontal ? last.x + last.width : last.y + last.height;
+    float used  = 0.0f;
+    for (int i = 0; i < n; i++) used += horizontal ? boxes[i].width : boxes[i].height;
+    float gap = (end - start - used) / (float)(n - 1);
+
+    float pos = start;
+    for (int k = 0; k < n; k++) {
+        Rectangle b = boxes[order[k]];
+        Shape    *s = &doc->shapes[indices[order[k]]];
+        if (horizontal) { s->bounds.x += pos - b.x; pos += b.width + gap; }
+        else            { s->bounds.y += pos - b.y; pos += b.height + gap; }
+    }
+    return true;
+}
+
 bool SelToggleOrthogonal(const Selection *sel, Document *doc)
 {
     // Si alguna no es ortogonal, todas pasan a serlo; si todas lo son, dejan de serlo

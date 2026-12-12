@@ -31,7 +31,8 @@ typedef enum {
     KIND_BIG,      // icono grande y nombre debajo
     KIND_SMALL,    // icono pequeño y nombre al lado (en columnas de varios)
     KIND_STEP,     // − / + (solo un signo)
-    KIND_FIELD     // campo numérico
+    KIND_FIELD,    // campo numérico
+    KIND_ICON      // solo un icono pequeño (su nombre, en la ayuda)
 } ItemKind;
 
 typedef struct {
@@ -74,6 +75,14 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_PNG_HD]       = { KIND_SMALL, false, "PNG HD",      "Exportar imagen PNG de 1280 píxeles de ancho" },
     [RB_PNG_FULLHD]   = { KIND_SMALL, false, "PNG Full HD", "Exportar imagen PNG de 1920 píxeles de ancho" },
     [RB_PNG_2K]       = { KIND_SMALL, false, "PNG 2K",      "Exportar imagen PNG de 2560 píxeles de ancho" },
+    [RB_ALIGN_LEFT]   = { KIND_ICON, false, "", "Alinear a la izquierda (2 o más símbolos seleccionados)" },
+    [RB_ALIGN_CENTER] = { KIND_ICON, false, "", "Centrar en horizontal (2 o más símbolos seleccionados)" },
+    [RB_ALIGN_RIGHT]  = { KIND_ICON, false, "", "Alinear a la derecha (2 o más símbolos seleccionados)" },
+    [RB_ALIGN_TOP]    = { KIND_ICON, false, "", "Alinear arriba (2 o más símbolos seleccionados)" },
+    [RB_ALIGN_MIDDLE] = { KIND_ICON, false, "", "Centrar en vertical (2 o más símbolos seleccionados)" },
+    [RB_ALIGN_BOTTOM] = { KIND_ICON, false, "", "Alinear abajo (2 o más símbolos seleccionados)" },
+    [RB_DISTRIBUTE_H] = { KIND_ICON, false, "", "Repartir en horizontal: la misma separación entre cada uno (3 o más símbolos)" },
+    [RB_DISTRIBUTE_V] = { KIND_ICON, false, "", "Repartir en vertical: la misma separación entre cada uno (3 o más símbolos)" },
     [RB_COPY_IMAGE]   = { KIND_SMALL, false, "Copiar imagen", "Copiar el diagrama como imagen, para pegarlo en Word, apuntes... (Ctrl+Mayús+C)" },
     [RB_CROP_EXPORT]  = { KIND_SMALL, true,  "Solo el diagrama", "Exportar solo la zona con dibujo, sin la hoja en blanco alrededor (PDF y PNG; con PNG, la medida es la del lado más largo)" },
     [RB_PAGE_A5]      = { KIND_BIG,   true,  "A5",      "Hoja A5 horizontal (210 × 148 mm)" },
@@ -114,6 +123,13 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_SELECT:       *enabled = true; *active = (st->tool == TOOL_SELECT); break;
         case RB_HAND:         *enabled = true; *active = (st->tool == TOOL_HAND);   break;
         case RB_DELETE:       *enabled = st->hasSelection; break;
+        case RB_ALIGN_LEFT: case RB_ALIGN_CENTER: case RB_ALIGN_RIGHT:
+        case RB_ALIGN_TOP:  case RB_ALIGN_MIDDLE: case RB_ALIGN_BOTTOM:
+            *enabled = st->info.shapes >= 2;
+            break;
+        case RB_DISTRIBUTE_H: case RB_DISTRIBUTE_V:
+            *enabled = st->info.shapes >= 3;
+            break;
         case RB_FONT_MINUS:
         case RB_FONT_FIELD:
         case RB_FONT_PLUS:    *enabled = fontTarget; break;
@@ -217,7 +233,7 @@ static void ExtNumberBlock(LayoutPen *c, int i)
 static void Separator(LayoutPen *c)
 {
     c->x += GROUP_GAP;
-    if (c->r->separatorCount < 8) c->r->separators[c->r->separatorCount++] = c->x;
+    if (c->r->separatorCount < 12) c->r->separators[c->r->separatorCount++] = c->x;
     c->x += GROUP_GAP;
 }
 
@@ -271,6 +287,24 @@ static void SizeBlock(LayoutPen *c)
     float w = labelW + SIZE_FIELD_W + unitW;
     r->rects[RB_SAME_SIZE]    = (Rectangle){ c->x, c->y + 2 * rowH, w, rowH - 1.0f };
     c->x += w + 2.0f;
+}
+
+// Alinear y repartir: botones de solo icono, en 3 filas
+//   [izq] [centro] [der]
+//   [arr] [medio]  [abj]
+//   [rep. horiz.] [rep. vert.]
+static void AlignBlock(LayoutPen *c)
+{
+    Ribbon    *r = c->r;
+    float      rowH = BTN_H / 3.0f, cell = 24.0f;
+    RibbonItem rows[3][3] = { { RB_ALIGN_LEFT, RB_ALIGN_CENTER, RB_ALIGN_RIGHT },
+                              { RB_ALIGN_TOP,  RB_ALIGN_MIDDLE, RB_ALIGN_BOTTOM },
+                              { RB_DISTRIBUTE_H, RB_DISTRIBUTE_V, RB_NONE } };
+    for (int y = 0; y < 3; y++)
+        for (int x = 0; x < 3; x++)
+            if (rows[y][x] != RB_NONE)
+                r->rects[rows[y][x]] = (Rectangle){ c->x + x * (cell + 1.0f), c->y + y * rowH, cell, rowH - 1.0f };
+    c->x += 3 * (cell + 1.0f) + 2.0f;
 }
 
 static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
@@ -338,6 +372,8 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
     SmallColumn(&c, (RibbonItem[]){ RB_UL_SOLID, RB_UL_DASHED }, 2);
     Separator(&c);
     SmallColumn(&c, (RibbonItem[]){ RB_DOUBLE, RB_ARROW, RB_ORTHO }, 3);
+    Separator(&c);
+    AlignBlock(&c);
     Separator(&c);
     SmallColumn(&c, (RibbonItem[]){ RB_GRID, RB_MAGNET, RB_SHRINK }, 3);
 }
@@ -616,6 +652,42 @@ static void PictureIcon(Rectangle b, Color col)
     DrawCircleV((Vector2){ b.x + 11, b.y + 6 }, 1.5f, col);
 }
 
+// Alinear: una línea guía y dos barras de distinto largo pegadas a ella (en horizontal:
+// guía vertical; 'where' 0 = izquierda/arriba, 1 = centro, 2 = derecha/abajo)
+static void AlignIcon(Rectangle b, bool horizontal, int where, Color col)
+{
+    float lens[2] = { 13.0f, 8.0f };
+    for (int i = 0; i < 2; i++) {
+        float len = lens[i], start;
+        if (where == 0)      start = 2.0f;
+        else if (where == 1) start = 8.0f - len / 2;
+        else                 start = 14.0f - len;
+        Rectangle bar = horizontal ? (Rectangle){ b.x + start, b.y + 3.0f + i * 6.5f, len, 4.0f }
+                                   : (Rectangle){ b.x + 3.0f + i * 6.5f, b.y + start, 4.0f, len };
+        DrawRectangleRec(bar, col);
+    }
+    float g = (where == 0) ? 1.0f : (where == 1) ? 8.0f : 15.0f;
+    if (horizontal) DrawLineEx((Vector2){ b.x + g, b.y }, (Vector2){ b.x + g, b.y + 16 }, 1.2f, col);
+    else            DrawLineEx((Vector2){ b.x, b.y + g }, (Vector2){ b.x + 16, b.y + g }, 1.2f, col);
+}
+
+// Repartir: tres bloques con el mismo hueco entre ellos, y dos topes en los extremos
+static void DistributeIcon(Rectangle b, bool horizontal, Color col)
+{
+    for (int i = 0; i < 3; i++) {
+        Rectangle box = horizontal ? (Rectangle){ b.x + 2.0f + i * 4.6f, b.y + 4.0f + (i == 1 ? 2.0f : 0.0f), 2.8f, i == 1 ? 6.0f : 10.0f }
+                                   : (Rectangle){ b.x + 4.0f + (i == 1 ? 2.0f : 0.0f), b.y + 2.0f + i * 4.6f, i == 1 ? 6.0f : 10.0f, 2.8f };
+        DrawRectangleRec(box, col);
+    }
+    if (horizontal) {
+        DrawLineEx((Vector2){ b.x + 0.5f, b.y + 1 }, (Vector2){ b.x + 0.5f, b.y + 15 }, 1.0f, col);
+        DrawLineEx((Vector2){ b.x + 15.5f, b.y + 1 }, (Vector2){ b.x + 15.5f, b.y + 15 }, 1.0f, col);
+    } else {
+        DrawLineEx((Vector2){ b.x + 1, b.y + 0.5f }, (Vector2){ b.x + 15, b.y + 0.5f }, 1.0f, col);
+        DrawLineEx((Vector2){ b.x + 1, b.y + 15.5f }, (Vector2){ b.x + 15, b.y + 15.5f }, 1.0f, col);
+    }
+}
+
 // Recortar: dos escuadras cruzadas (como la herramienta de recorte de los editores de fotos)
 static void CropIcon(Rectangle b, Color col)
 {
@@ -794,6 +866,14 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_PNG_FULLHD:
         case RB_PNG_2K:    PictureIcon(box, col); break;
         case RB_CROP_EXPORT: CropIcon(box, col); break;
+        case RB_ALIGN_LEFT:   AlignIcon(box, true,  0, col); break;
+        case RB_ALIGN_CENTER: AlignIcon(box, true,  1, col); break;
+        case RB_ALIGN_RIGHT:  AlignIcon(box, true,  2, col); break;
+        case RB_ALIGN_TOP:    AlignIcon(box, false, 0, col); break;
+        case RB_ALIGN_MIDDLE: AlignIcon(box, false, 1, col); break;
+        case RB_ALIGN_BOTTOM: AlignIcon(box, false, 2, col); break;
+        case RB_DISTRIBUTE_H: DistributeIcon(box, true,  col); break;
+        case RB_DISTRIBUTE_V: DistributeIcon(box, false, col); break;
         case RB_COPY_IMAGE:  CopyPictureIcon(box, col); break;
         case RB_MAGNET:    MagnetIcon(box, col); break;
         case RB_SHRINK:    ShrinkTextIcon(box, col); break;
@@ -897,6 +977,12 @@ void RibbonDraw(const Ribbon *r, const RibbonState *state)
             case KIND_STEP:
                 DrawCentered(d->label, rect, 18, col);
                 break;
+            case KIND_ICON: {    // solo el icono, en el centro
+                Rectangle icon = { rect.x + (rect.width - SMALL_ICON) / 2, rect.y + (rect.height - SMALL_ICON) / 2,
+                                   SMALL_ICON, SMALL_ICON };
+                DrawIcon((RibbonItem)id, icon, col);
+                break;
+            }
             case KIND_SMALL: {   // icono a la izquierda y nombre al lado
                 Rectangle icon = { rect.x + 4, rect.y + (rect.height - SMALL_ICON) / 2, SMALL_ICON, SMALL_ICON };
                 DrawIcon((RibbonItem)id, icon, col);

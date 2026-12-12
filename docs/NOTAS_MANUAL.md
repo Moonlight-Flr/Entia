@@ -208,3 +208,16 @@ porque pueden sorprender al usuario, aunque no son fallos.
   portapapeles, para pegarlo con Ctrl+V en Word, LibreOffice, los apuntes... Sale a su tamaño
   real (lo que mide en la hoja) y con buena resolución para imprimir (254 ppp). Con el diagrama
   vacío avisa de que no hay nada que copiar. Por ahora solo en Windows.
+
+## Alinear y repartir
+- En **Inicio**, el bloque de botones pequeños con rayas (su nombre sale al dejar el ratón
+  encima). Actúan sobre los **símbolos** seleccionados (las conexiones se adaptan solas):
+  - Fila de arriba: alinear a la **izquierda**, **centrar en horizontal**, alinear a la **derecha**.
+  - Fila del medio: alinear **arriba**, **centrar en vertical**, alinear **abajo**.
+  - Fila de abajo: **repartir en horizontal** y **en vertical**.
+- Alinear (2 o más símbolos): toman como referencia la caja que engloba a todos. Por ejemplo,
+  "a la izquierda" lleva cada uno al borde izquierdo del que está más a la izquierda.
+- Repartir (3 o más): deja la misma separación entre cada uno y el siguiente; los de los
+  extremos no se mueven.
+- Cuenta lo que se ve: un triángulo ES girado se alinea por su caja girada.
+- Se puede deshacer (Ctrl+Z). Los dobleces de las conexiones se quedan donde estaban.

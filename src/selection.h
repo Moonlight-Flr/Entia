@@ -34,6 +34,17 @@ bool SelBounds(const Selection *sel, const Document *doc, Rectangle *out);
 // cuyos dos extremos se mueven también se desplazan (así la forma de la línea se conserva)
 void SelMove(const Selection *sel, Document *doc, Vector2 delta);
 
+// Alinear los símbolos seleccionados (2 o más) con la caja que los engloba a todos: sus bordes
+// izquierdos, sus centros, sus bordes derechos... (cuenta lo que se ve: un símbolo girado,
+// por su caja girada). Las conexiones se adaptan solas. false si hay menos de 2
+typedef enum { ALIGN_LEFT, ALIGN_CENTER, ALIGN_RIGHT, ALIGN_TOP, ALIGN_MIDDLE, ALIGN_BOTTOM } AlignMode;
+bool SelAlign(const Selection *sel, Document *doc, AlignMode mode);
+
+// Repartir los símbolos seleccionados (3 o más) para que quede la misma separación entre
+// cada uno y el siguiente, en horizontal o en vertical. Los de los extremos no se mueven.
+// false si hay menos de 3
+bool SelDistribute(const Selection *sel, Document *doc, bool horizontal);
+
 // Activa o desactiva el modo ortogonal en las conexiones seleccionadas.
 // Devuelve false si no había ninguna conexión seleccionada
 bool SelToggleOrthogonal(const Selection *sel, Document *doc);
