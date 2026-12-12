@@ -36,10 +36,15 @@
 #include "extensions.h"
 #include "recent.h"
 #include "recentmenu.h"
+#include "idle.h"
 #include "uiscale.h"
 
 #define NOTICE_SECONDS        5.0    // tiempo que se ve el aviso tras guardar o exportar
 #define NOTICE_FADE           0.35   // segundos que tarda en aparecer y en desvanecerse
+#define ACTIVE_LINGER         0.8    // tras tocar algo, se sigue dibujando a ritmo normal este
+                                     // tiempo (para las ayudas que salen al dejar el ratón quieto)
+#define IDLE_WAIT             1.0    // en reposo, una vuelta cada segundo como mucho...
+#define IDLE_WAIT_EXTENSIONS  0.25   // ...o más a menudo si hay extensiones (llevan su reloj)
 #define CONN_DOUBLE_CLICK_HIT 6.0f   // distancia para hacer doble clic sobre una línea (píxeles)
 #define PANEL_EDGE_INSIDE     3.0f   // zona para arrastrar el borde del panel: un poco por dentro...
                                      // ...y todo el hueco hasta el lienzo (UI_GAP)
@@ -441,6 +446,8 @@ int main(int argc, char **argv)
     double    noticeUntil = 0.0;
     ToastKind noticeKind  = TOAST_OK;
 
+    double lastInput = 0.0;   // última vez que llegó algo (ratón, teclado...)
+
     Layout L = LayoutCompute((int)ceilf(UiScreenWidth()), (int)ceilf(UiScreenHeight()), prefs->panelWidth);
 
     for (;;)
@@ -458,6 +465,7 @@ int main(int argc, char **argv)
         }
 
         ThemeUpdate(GetFrameTime());   // transición entre modo claro y oscuro
+        if (IdleHadInput()) lastInput = GetTime();
 
         // Tamaño de la interfaz: si se cambió en Opciones, o la ventana pasó a una pantalla con
         // otra escala de Windows (en automático)
@@ -1128,6 +1136,27 @@ int main(int argc, char **argv)
             currentCursor = MOUSE_CURSOR_DEFAULT;
             if (pick == RECENT_MENU_CLEAR) RecentClear();
             else if (pick >= 0)            QueueOpen(&openQueue, RecentGet(pick));
+        }
+
+        // ===== 4) Reposo: si no se toca nada ni hay nada moviéndose, se espera =====
+        {
+            double now  = GetTime();
+            bool   busy = now - lastInput < ACTIVE_LINGER || ThemeIsAnimating() || ExtensionsShowingOverlay() ||
+                          wantNew || wantOpen || openQueue.count > 0 || closingCount > 0 || quitting;
+            double wait = (ExtensionsCount() > 0) ? IDLE_WAIT_EXTENSIONS : IDLE_WAIT;
+
+            // El aviso de abajo: se mueve al aparecer y al irse; entre medias, quieto
+            if (now < noticeUntil) {
+                double left = noticeUntil - now, shown = NOTICE_SECONDS - left;
+                if (shown < NOTICE_FADE || left < NOTICE_FADE) busy = true;
+                else if (left - NOTICE_FADE < wait) wait = left - NOTICE_FADE;
+            }
+            // Escribiendo: el cursor de texto parpadea cada medio segundo
+            if (editor.active || zoomInput.active || RibbonIsTyping(&ribbon)) {
+                double blink = 0.5 - fmod(now, 0.5) + 0.005;
+                if (blink < wait) wait = blink;
+            }
+            if (!busy) IdleWait(wait);
         }
     }
 

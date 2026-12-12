@@ -9,6 +9,7 @@
 #include "settings.h"
 #include "platform.h"
 #include "uiscale.h"
+#include "idle.h"
 
 #define PAD            18.0f    // margen alrededor de la lista
 #define COL_GAP        14.0f    // separación entre columnas
@@ -308,6 +309,9 @@ int HelpWindowRun(unsigned parentPid, int monitor)
             }
             ScrollEndFrame();
         EndDrawing();
+
+        // En reposo (sin tocar nada ni cambiar de tema) se espera hasta la próxima comprobación
+        if (!IdleHadInput() && !ThemeIsAnimating() && !draggingBar) IdleWait(THEME_EVERY);
     }
 
     FontsUnload();

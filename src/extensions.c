@@ -397,3 +397,10 @@ bool ExtensionsTakeNotice(char *out, int size, bool *warning)
     pendingNotice[0] = '\0';
     return true;
 }
+
+bool ExtensionsShowingOverlay(void)
+{
+    for (int i = 0; i < count; i++)
+        if (loaded[i].texture.id != 0 && loaded[i].overlay.alpha > 0.0f) return true;
+    return false;
+}

@@ -273,3 +273,12 @@ porque pueden sorprender al usuario, aunque no son fallos.
 - El zoom del lienzo es aparte: el 100 % del lienzo se ve más grande con la interfaz al 125 %.
 - Las preferencias (tema, imán, tamaño...) se guardan en cuanto se cambian, así la ventana de
   atajos cambia de tema al mismo tiempo que Entia.
+
+## Consumo en reposo
+- Entia solo dibuja a ritmo normal (60 veces por segundo) mientras se usa y un momento después
+  (para que salgan las ayudas al dejar el ratón quieto). Si no se toca nada, espera: una vuelta
+  por segundo como mucho (cuatro con extensiones instaladas, que llevan su propio reloj).
+- Lo que se mueve solo sigue viéndose bien: el cambio de tema, los avisos al aparecer y al irse,
+  y el cursor de texto, que parpadea igual mientras se escribe.
+- Minimizada, casi no gasta. La ventana de atajos (F1) también descansa (comprueba el tema
+  diez veces por segundo, como antes).

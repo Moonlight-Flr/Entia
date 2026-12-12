@@ -83,3 +83,5 @@ void ThemeUpdate(float dt)
         out[i].a = (unsigned char)(a[i].a + (b[i].a - a[i].a) * t + 0.5f);
     }
 }
+
+bool ThemeIsAnimating(void) { return progress < 1.0f; }

@@ -45,6 +45,7 @@ void           ThemeSetDark(bool dark);
 
 // Avanza la transición. Llamar una vez por fotograma con GetFrameTime()
 void           ThemeUpdate(float dt);
+bool           ThemeIsAnimating(void);   // ¿a medio cambiar de claro a oscuro?
 
 #define COL_WINDOW_BG    (ThemeGet()->windowBg)
 #define COL_PANEL        (ThemeGet()->panel)

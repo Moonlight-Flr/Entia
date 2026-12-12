@@ -35,6 +35,7 @@ void ExtensionsFrame(bool userActive, int canvasX, int canvasY, int canvasWidth,
 
 // Lo que quieran mostrar en el centro del lienzo (encima de todo)
 void ExtensionsDrawOverlays(void);
+bool ExtensionsShowingOverlay(void);   // ¿alguna está mostrando algo (que se mueve)?
 
 // ¿Hay algún aviso pendiente (de una extensión o de un problema al cargarlas)?
 bool ExtensionsTakeNotice(char *out, int size, bool *warning);
