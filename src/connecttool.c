@@ -2,6 +2,7 @@
 #include "connecttool.h"
 #include "palette.h"
 #include "theme.h"
+#include "uiscale.h"
 
 // ---------- Utilidades internas ----------
 
@@ -124,8 +125,8 @@ void ConnectToolDraw(const ConnectTool *t, Rectangle canvas, const CanvasView *v
     int   source = DocFindById(doc, t->sourceId);
     ConnKind kind = PaletteItemConn(t->armedIndex);
 
-    BeginScissorMode((int)canvas.x, (int)canvas.y, (int)canvas.width, (int)canvas.height);
-    BeginMode2D(CanvasViewCamera(view, canvas));
+    UiBeginScissor(canvas);
+    UiBeginCamera(CanvasViewCamera(view, canvas));
 
         int hoverIndex = DocFindById(doc, hover);
         if (hoverIndex >= 0 && hover != t->sourceId) DrawShapeHighlight(&doc->shapes[hoverIndex], px);
@@ -145,6 +146,6 @@ void ConnectToolDraw(const ConnectTool *t, Rectangle canvas, const CanvasView *v
                                1.5f, Fade(COL_ACCENT, 0.8f));
         }
 
-    EndMode2D();
-    EndScissorMode();
+    UiEndCamera();
+    UiEndScissor();
 }

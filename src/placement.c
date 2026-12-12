@@ -3,6 +3,7 @@
 #include "settings.h"
 #include "palette.h"
 #include "theme.h"
+#include "uiscale.h"
 
 #define DRAG_THRESHOLD  4.0f    // píxeles que hay que mover para que cuente como arrastre
 
@@ -138,11 +139,11 @@ void PlacementDrawPreview(const Placement *p, Rectangle canvas,
     if (CheckCollisionPointRec(mouse, canvas)) {
         // Sobre la hoja: el símbolo a tamaño real, donde quedaría colocado
         Vector2 center = CenterInsidePage(type, MouseWorld(canvas, view), PageGetSize(doc->page));
-        BeginScissorMode((int)canvas.x, (int)canvas.y, (int)canvas.width, (int)canvas.height);
-        BeginMode2D(CanvasViewCamera(view, canvas));
+        UiBeginScissor(canvas);
+        UiBeginCamera(CanvasViewCamera(view, canvas));
             ShapeDrawGeometry(type, BoundsAt(type, center), 0.0f, 1.5f, fill, stroke);
-        EndMode2D();
-        EndScissorMode();
+        UiEndCamera();
+        UiEndScissor();
     } else if (p->dragging) {
         // Fuera de la hoja mientras se arrastra: una miniatura junto al cursor
         Vector2 size = ShapeDefaultSize(type);

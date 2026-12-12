@@ -5,6 +5,7 @@
 #include "fonts.h"
 #include "ui.h"
 #include "scroll.h"
+#include "uiscale.h"
 
 #define CONTENT_TOP        46.0f   // donde empieza la lista (debajo del título "Símbolos")
 #define SECTION_TITLE_H    24.0f
@@ -158,7 +159,7 @@ void PaletteDraw(Rectangle panel, int activeIndex)
     Rectangle content = ContentArea(panel);
     float     top     = panel.y + CONTENT_TOP - scrollOffset;
 
-    BeginScissorMode((int)content.x, (int)content.y, (int)content.width, (int)content.height);
+    UiBeginScissor(content);
 
     DrawUiText("Figuras",    panel.x + 14, top + 4,                    13, COL_TEXT_MUTED);
     DrawUiText("Conexiones", panel.x + 14, top + ConnSectionTop() + 4, 13, COL_TEXT_MUTED);
@@ -186,7 +187,7 @@ void PaletteDraw(Rectangle panel, int activeIndex)
         DrawFittedName(name, row.x + 8 + ICON_W + 12, row, COL_TEXT);
     }
 
-    EndScissorMode();
+    UiEndScissor();
 
     // Barra de desplazamiento (solo si no cabe todo)
     float maxScroll = MaxScroll(panel);

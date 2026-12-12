@@ -255,4 +255,21 @@ porque pueden sorprender al usuario, aunque no son fallos.
   representa en el modelo ER.
 - **Pestañas:** se pueden cambiar de sitio arrastrándolas a un lado.
 - La barra de estado corta su texto con "..." si no cabe antes del zoom.
-- El ancho mínimo de la ventana pasa a 1140 (para que quepa "Restablecer").
+
+## Tamaño de la interfaz
+- Entia sigue la **escala de Windows** (Configuración > Pantalla > Escala: 125 %, 150 %...):
+  botones, letras y panel se ven del mismo tamaño que en las demás aplicaciones. Las letras se
+  preparan a su tamaño real, así que se ven nítidas.
+- En **Opciones > Tamaño de la interfaz** se puede elegir otro con **−** y **+** (100 %, 125 %,
+  150 %, 175 %, 200 %). **Auto** vuelve a la escala de Windows. Solo se ofrecen los tamaños con
+  los que la ventana cabe en la pantalla (en una pantalla de 1920 × 1080, hasta 150 %).
+- Si la ventana pasa a otra pantalla con otra escala (en Auto), se ajusta sola.
+- **Ventana estrecha:** si los botones de arriba no caben, la barra se desplaza a los lados con
+  la **rueda del ratón** encima de ella (o el touchpad), o con las **flechas** que salen en sus
+  bordes. Al cambiar de pestaña vuelve al principio. Así la ventana puede ser estrecha (960 píxeles
+  como mínimo, algo más con la interfaz al 150 %) aunque la interfaz sea grande.
+- Con la ventana estrecha, el panel de símbolos cede ancho para que el lienzo no quede diminuto.
+- La ventana de atajos (F1) usa el mismo tamaño y cambia a la vez.
+- El zoom del lienzo es aparte: el 100 % del lienzo se ve más grande con la interfaz al 125 %.
+- Las preferencias (tema, imán, tamaño...) se guardan en cuanto se cambian, así la ventana de
+  atajos cambia de tema al mismo tiempo que Entia.

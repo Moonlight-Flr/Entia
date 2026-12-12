@@ -8,6 +8,7 @@
 #include "scroll.h"
 #include "settings.h"
 #include "platform.h"
+#include "uiscale.h"
 
 #define PAD            18.0f    // margen alrededor de la lista
 #define COL_GAP        14.0f    // separación entre columnas
@@ -182,7 +183,7 @@ void HelpListDraw(Rectangle area, float scroll)
     float y    = area.y + PAD - scroll;
     UiLine lines[MAX_LINES];
 
-    BeginScissorMode((int)area.x, (int)area.y, (int)area.width, (int)area.height);
+    UiBeginScissor(area);
     for (int s = 0; s < SECTION_COUNT; s++) {
         if (y + SECTION_H > area.y && y < area.y + area.height)
             DrawUiText(SECTIONS[s].title, keyX, y + 8, SECTION_FONT, COL_ACCENT);
@@ -202,10 +203,18 @@ void HelpListDraw(Rectangle area, float scroll)
         }
         y += SECTION_GAP;
     }
-    EndScissorMode();
+    UiEndScissor();
 }
 
 // ---------- La ventana ----------
+
+// Tamaño de la interfaz: el mismo que Entia (el elegido en Opciones o el de Windows)
+static float WantedScale(void)
+{
+    int   percent = SettingsGet()->uiScale;
+    float s       = (percent == 0) ? UiSystemScale() : percent / 100.0f;
+    return (s < UI_SCALE_MIN) ? UI_SCALE_MIN : (s > UI_SCALE_MAX) ? UI_SCALE_MAX : s;
+}
 
 int HelpWindowRun(unsigned parentPid, int monitor)
 {
@@ -214,7 +223,6 @@ int HelpWindowRun(unsigned parentPid, int monitor)
     // Sin quitarle el foco a Entia: se puede seguir trabajando sin hacer clic antes
     SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_UNFOCUSED);
     InitWindow(WINDOW_W, WINDOW_H, "Entia - Atajos de teclado y ratón");
-    SetWindowMinSize(340, 240);
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);
     FontsLoad();
@@ -224,9 +232,13 @@ int HelpWindowRun(unsigned parentPid, int monitor)
     // (si el usuario la cambió de tamaño o la puso al lado, al cerrarla y abrirla vuelve a esto)
     if (monitor < 0 || monitor >= GetMonitorCount()) monitor = GetCurrentMonitor();
     Vector2 mp = GetMonitorPosition(monitor);
-    int     h  = (GetMonitorHeight(monitor) - 140 < WINDOW_H) ? GetMonitorHeight(monitor) - 140 : WINDOW_H;
-    SetWindowSize(WINDOW_W, h);
-    SetWindowPosition((int)mp.x + GetMonitorWidth(monitor) - WINDOW_W - 40, (int)mp.y + 70);
+    float   s  = WantedScale();
+    UiScaleSet(s);
+    SetWindowMinSize((int)(340 * s), (int)(240 * s));
+    int     w  = (int)(WINDOW_W * s), h = (int)(WINDOW_H * s);
+    if (h > GetMonitorHeight(monitor) - 140) h = GetMonitorHeight(monitor) - 140;
+    SetWindowSize(w, h);
+    SetWindowPosition((int)mp.x + GetMonitorWidth(monitor) - w - 40, (int)mp.y + 70);
 
     float  scroll       = 0.0f;
     bool   draggingBar  = false;
@@ -246,10 +258,16 @@ int HelpWindowRun(unsigned parentPid, int monitor)
         if (now >= nextTheme) {
             nextTheme = now + THEME_EVERY;
             SettingsLoad();
+            float want = WantedScale(), old = UiScale();
+            if (fabsf(want - old) > 0.001f) {   // se cambió el tamaño de la interfaz: crece o mengua igual
+                UiScaleSet(want);
+                SetWindowMinSize((int)(340 * want), (int)(240 * want));
+                SetWindowSize((int)(GetScreenWidth() * want / old), (int)(GetScreenHeight() * want / old));
+            }
         }
         if (IsKeyPressed(KEY_F1) || IsKeyPressed(KEY_ESCAPE)) break;
         // Desplazamiento: rueda, teclas y barra
-        Rectangle list  = { 0, 0, (float)GetScreenWidth() - BAR_W - 4, (float)GetScreenHeight() };
+        Rectangle list  = { 0, 0, (float)UiScreenWidth() - BAR_W - 4, (float)UiScreenHeight() };
         float     total = HelpListHeight(list.width);
         float     max   = (total > list.height) ? total - list.height : 0.0f;
         float     page  = list.height - 3 * LINE_H;
@@ -265,7 +283,7 @@ int HelpWindowRun(unsigned parentPid, int monitor)
         if (max > 0.0f) {
             float barH = fmaxf(30.0f, list.height * (list.height / total));
             float barY = (list.height - barH) * (scroll / max);
-            bar = (Rectangle){ (float)GetScreenWidth() - BAR_W - 3, barY, BAR_W, barH };
+            bar = (Rectangle){ (float)UiScreenWidth() - BAR_W - 3, barY, BAR_W, barH };
             Vector2 mouse = GetMousePosition();
             Rectangle grab = { bar.x - 6, bar.y, bar.width + 9, bar.height };   // algo más ancha para acertar
             if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT) && CheckCollisionPointRec(mouse, grab)) {
@@ -281,7 +299,7 @@ int HelpWindowRun(unsigned parentPid, int monitor)
         }
         scroll = Clampf(scroll, 0.0f, max);
 
-        BeginDrawing();
+        UiBeginDrawing();
             ClearBackground(COL_PANEL);
             HelpListDraw(list, scroll);
             if (max > 0.0f) {

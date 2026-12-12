@@ -7,6 +7,7 @@
 #include "fonts.h"
 #include "ui.h"
 #include "scroll.h"
+#include "uiscale.h"
 
 #define MENU_W      440.0f
 #define ROW_H        42.0f
@@ -48,7 +49,7 @@ int RecentMenuRun(Texture2D background, Rectangle button)
 
         float w = MENU_W, h = PAD * 2 + count * ROW_H + FOOTER_H;
         float x = button.x, y = button.y + button.height + 4.0f;
-        if (x + w > GetScreenWidth() - 6) x = GetScreenWidth() - 6 - w;
+        if (x + w > UiScreenWidth() - 6) x = UiScreenWidth() - 6 - w;
         if (x < 6) x = 6;
         Rectangle menu   = { x, y, w, h };
         Rectangle footer = { x + PAD, y + PAD + count * ROW_H + 4.0f, w - PAD * 2, FOOTER_H - 8.0f };
@@ -73,10 +74,10 @@ int RecentMenuRun(Texture2D background, Rectangle button)
             closing = true;   // clic fuera (o en el propio botón): se cierra al soltar
         }
 
-        BeginDrawing();
+        UiBeginDrawing();
             ClearBackground(COL_WINDOW_BG);
             DrawTexturePro(background, (Rectangle){ 0, 0, (float)background.width, (float)background.height },
-                           (Rectangle){ 0, 0, (float)GetScreenWidth(), (float)GetScreenHeight() },
+                           (Rectangle){ 0, 0, (float)UiScreenWidth(), (float)UiScreenHeight() },
                            (Vector2){ 0, 0 }, 0.0f, WHITE);
             DrawRectangleRounded(button, 0.12f, 6, Fade(COL_ACCENT, 0.16f));   // el botón, como pulsado
             for (int i = 1; i <= 4; i++)                     // sombra suave
@@ -109,9 +110,9 @@ int RecentMenuRun(Texture2D background, Rectangle button)
     }
     // Un fotograma más, para que el clic o la tecla que la ha cerrado (Esc, Enter) no le llegue
     // también al resto de Entia al volver
-    BeginDrawing();
+    UiBeginDrawing();
         DrawTexturePro(background, (Rectangle){ 0, 0, (float)background.width, (float)background.height },
-                       (Rectangle){ 0, 0, (float)GetScreenWidth(), (float)GetScreenHeight() },
+                       (Rectangle){ 0, 0, (float)UiScreenWidth(), (float)UiScreenHeight() },
                        (Vector2){ 0, 0 }, 0.0f, WHITE);
     EndDrawing();
     UnloadTexture(background);

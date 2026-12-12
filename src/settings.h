@@ -14,6 +14,7 @@ typedef struct {
     bool darkMode;     // interfaz oscura (la hoja sigue siendo blanca)
     int  panelWidth;   // ancho del panel de símbolos (se cambia arrastrando su borde)
     bool cropExport;   // exportar "solo el diagrama" (recortado a lo dibujado)
+    int  uiScale;      // tamaño de la interfaz en %: 0 = automático (el de Windows), o 100..200
 } Settings;
 
 #define GRID_STEP_MM 5.0f   // separación de la rejilla (milímetros)

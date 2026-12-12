@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include "fonts.h"
 #include "embedded_fonts.h"
+#include "uiscale.h"
 
 #define UI_CACHE_MAX  32      // tamaños de letra de interfaz distintos que se guardan
 #define DOC_BAKE_SIZE  64     // resolución a la que se prepara la fuente del diagrama
@@ -38,9 +39,24 @@ typedef struct { int size; Font font; } UiFontEntry;
 
 static UiFontEntry uiCache[UI_CACHE_MAX];
 static int         uiCacheCount = 0;
+static float       uiCacheScale = 0.0f;   // escala de la interfaz con la que se prepararon
 
+static void UnloadUiFonts(void)
+{
+    Font def = GetFontDefault();
+    for (int i = 0; i < uiCacheCount; i++)
+        if (uiCache[i].font.texture.id != def.texture.id) UnloadFont(uiCache[i].font);
+    uiCacheCount = 0;
+}
+
+// Cada tamaño se prepara a su tamaño real en pantalla (tamaño × escala de la interfaz): así,
+// al ampliar la interfaz, las letras siguen nítidas. Si cambia la escala, se preparan de nuevo
 static Font UiFont(int size)
 {
+    if (UiScale() != uiCacheScale) {
+        UnloadUiFonts();
+        uiCacheScale = UiScale();
+    }
     for (int i = 0; i < uiCacheCount; i++)
         if (uiCache[i].size == size) return uiCache[i].font;
 
@@ -53,7 +69,8 @@ static Font UiFont(int size)
         return uiCache[best].font;
     }
 
-    Font f = LoadEmbedded(font_inter_regular, font_inter_regular_size, size);
+    int  pixels = (int)(size * uiCacheScale + 0.5f);
+    Font f = LoadEmbedded(font_inter_regular, font_inter_regular_size, pixels < 1 ? 1 : pixels);
     SetTextureFilter(f.texture, TEXTURE_FILTER_BILINEAR);
     uiCache[uiCacheCount++] = (UiFontEntry){ size, f };
     return f;
@@ -71,10 +88,11 @@ static Font LoadDocFont(const unsigned char *data, unsigned int size)
     return f;
 }
 
-// Redondea a píxel entero: el texto de interfaz se ve más nítido
+// Redondea a píxel real entero (con la escala de la interfaz): el texto se ve más nítido
 static float Snap(float v)
 {
-    return (float)(int)(v + 0.5f);
+    float s = UiScale();
+    return (float)(int)(v * s + 0.5f) / s;
 }
 
 // ---------- Funciones públicas ----------
@@ -89,9 +107,7 @@ void FontsLoad(void)
 void FontsUnload(void)
 {
     Font def = GetFontDefault();
-    for (int i = 0; i < uiCacheCount; i++)
-        if (uiCache[i].font.texture.id != def.texture.id) UnloadFont(uiCache[i].font);
-    uiCacheCount = 0;
+    UnloadUiFonts();
 
     if (docRegular.texture.id != def.texture.id) UnloadFont(docRegular);
     if (docBold.texture.id    != def.texture.id) UnloadFont(docBold);

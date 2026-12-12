@@ -6,6 +6,7 @@
 #include "scroll.h"
 #include "settings.h"
 #include "gfx.h"
+#include "uiscale.h"
 
 #define ZOOM_MIN          0.10f
 #define ZOOM_MAX          4.00f
@@ -140,9 +141,9 @@ void CanvasViewUpdate(CanvasView *v, Rectangle area, Vector2 pageSize, Tool tool
 
     if (v->panning) {
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT) || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
-            Vector2 d = GetMouseDelta();
-            v->center.x -= d.x / v->zoom;
-            v->center.y -= d.y / v->zoom;
+            Vector2 d = GetMouseDelta();   // (en píxeles reales: se pasa a unidades de interfaz)
+            v->center.x -= d.x / UiScale() / v->zoom;
+            v->center.y -= d.y / UiScale() / v->zoom;
         } else {
             v->panning = false;
         }
@@ -239,8 +240,8 @@ void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
     float px = 1.0f / v->zoom;   // grosor de 1 píxel de pantalla, en unidades del lienzo
 
     // Todo lo que se dibuje fuera del área del lienzo se recorta
-    BeginScissorMode((int)area.x, (int)area.y, (int)area.width, (int)area.height);
-    BeginMode2D(CanvasViewCamera(v, area));
+    UiBeginScissor(area);
+    UiBeginCamera(CanvasViewCamera(v, area));
 
         // Hoja con sombra suave
         DrawRectangleRec((Rectangle){ 4 * px, 4 * px, ps.x, ps.y }, (Color){ 0, 0, 0, 30 });
@@ -250,6 +251,6 @@ void CanvasDraw(const CanvasView *v, Rectangle area, const Document *doc)
 
         CanvasDrawDiagram(doc);
 
-    EndMode2D();
-    EndScissorMode();
+    UiEndCamera();
+    UiEndScissor();
 }

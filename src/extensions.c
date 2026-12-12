@@ -5,6 +5,7 @@
 #include "extensions.h"
 #include "platform.h"
 #include "version.h"
+#include "uiscale.h"
 
 #if defined(_WIN32)
     #define LIBRARY_NAME "extension.dll"
@@ -324,7 +325,10 @@ void ExtensionsNumberStep(int index, int direction)
 
 void ExtensionsFrame(bool userActive, int canvasX, int canvasY, int canvasWidth, int canvasHeight)
 {
-    canvasArea = (Rectangle){ (float)canvasX, (float)canvasY, (float)canvasWidth, (float)canvasHeight };
+    // Las extensiones reciben píxeles reales de la ventana; para dibujar lo que muestran se usa
+    // la zona en unidades de interfaz (ver uiscale.h)
+    float s = UiScale();
+    canvasArea = (Rectangle){ canvasX / s, canvasY / s, canvasWidth / s, canvasHeight / s };
     EntiaFrame f = {
         .time = GetTime(), .dt = GetFrameTime(),
         .windowWidth = GetScreenWidth(), .windowHeight = GetScreenHeight(),
@@ -365,8 +369,8 @@ void ExtensionsDrawOverlays(void)
         float a = e->overlay.alpha > 1.0f ? 1.0f : e->overlay.alpha;
 
         // Tamaño pedido (o el de la imagen), sin salirse del lienzo (dejando sitio a la sombra)
-        float w = (float)(e->overlay.drawWidth  > 0 ? e->overlay.drawWidth  : e->texture.width);
-        float h = (float)(e->overlay.drawHeight > 0 ? e->overlay.drawHeight : e->texture.height);
+        float w = (float)(e->overlay.drawWidth  > 0 ? e->overlay.drawWidth  : e->texture.width)  / UiScale();
+        float h = (float)(e->overlay.drawHeight > 0 ? e->overlay.drawHeight : e->texture.height) / UiScale();
         float maxW = c.width - 2 * OVERLAY_SHADOW, maxH = c.height - 2 * OVERLAY_SHADOW;
         if (maxW < 1.0f || maxH < 1.0f) continue;
         float scale = 1.0f;

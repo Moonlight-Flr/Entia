@@ -4,6 +4,7 @@
 #include "theme.h"
 #include "gfx.h"
 #include "settings.h"
+#include "uiscale.h"
 
 #define DRAG_THRESHOLD    4.0f    // píxeles de pantalla para que un clic pase a ser arrastre
 #define SELECT_PADDING    4.0f    // separación del marco de selección (píxeles de pantalla)
@@ -784,8 +785,8 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
     float px  = 1.0f / view->zoom;   // 1 píxel de pantalla en unidades del lienzo
     float pad = SELECT_PADDING * px;
 
-    BeginScissorMode((int)canvas.x, (int)canvas.y, (int)canvas.width, (int)canvas.height);
-    BeginMode2D(CanvasViewCamera(view, canvas));
+    UiBeginScissor(canvas);
+    UiBeginCamera(CanvasViewCamera(view, canvas));
 
         const Shape *single = SingleSelected(sel, doc);
 
@@ -884,6 +885,6 @@ void SelectionToolDraw(const SelectionTool *t, const Selection *sel, const Docum
             DrawRectangleLinesEx(box, px, COL_ACCENT);
         }
 
-    EndMode2D();
-    EndScissorMode();
+    UiEndCamera();
+    UiEndScissor();
 }

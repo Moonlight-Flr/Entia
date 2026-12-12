@@ -7,6 +7,8 @@
 #include "fonts.h"
 #include "gfx.h"
 #include "page.h"
+#include "uiscale.h"
+#include "scroll.h"
 
 #define BTN_TOP        7.0f     // margen superior de los botones dentro de la barra
 #define BTN_H         58.0f     // alto de un botón grande (icono + nombre)
@@ -17,6 +19,9 @@
 #define FIELD_FONT    13        // letra de los campos
 #define GROUP_GAP      7.0f     // espacio a cada lado de la línea entre grupos
 #define SMALL_BTN     22.0f     // botones − y + del tamaño de letra
+#define SCROLL_ARROW_W 20.0f    // flechas para desplazar la barra cuando no cabe
+#define SCROLL_STEP    48.0f    // desplazamiento por cada paso de la rueda
+#define SCROLL_CLICK  180.0f    // desplazamiento por cada clic en una flecha
 #define FONT_FIELD_W  40.0f     // ancho del campo del tamaño de letra
 #define SIZE_FIELD_W  50.0f     // ancho de los campos de ancho y alto
 #define TOOLTIP_DELAY  0.5      // segundos con el ratón encima antes de mostrar la ayuda
@@ -69,6 +74,9 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_SHRINK]       = { KIND_SMALL, true,  "Reducir letra", "Al encoger un símbolo, reducir la letra (si no, el símbolo no encoge más que su texto)" },
     [RB_NEW]          = { KIND_BIG,   false, "Nuevo",     "Diagrama nuevo, en una pestaña nueva (Ctrl+N)" },
     [RB_OPEN]         = { KIND_BIG,   false, "Abrir",     "Abrir un diagrama .entia en una pestaña nueva (Ctrl+O)" },
+    [RB_UI_MINUS]     = { KIND_STEP,  false, "−", "Interfaz más pequeña" },
+    [RB_UI_PLUS]      = { KIND_STEP,  false, "+", "Interfaz más grande (hasta lo que quepa en la pantalla)" },
+    [RB_UI_AUTO]      = { KIND_SMALL, true,  "Auto", "Automático: el tamaño que use Windows (Configuración > Pantalla > Escala)" },
     [RB_CONN_RESET]   = { KIND_SMALL, false, "Restablecer", "Restablecer las conexiones seleccionadas: sin dobleces y con extremos y etiqueta automáticos (R)" },
     [RB_RECENT]       = { KIND_BIG,   false, "Recientes", "Diagramas abiertos o guardados hace poco" },
     [RB_SAVE]         = { KIND_BIG,   false, "Guardar",   "Guardar (Ctrl+S)" },
@@ -166,6 +174,9 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_ARROW_CLOSED: *enabled = true; *active = st->closedArrow;  break;
         case RB_THEME_LIGHT:  *enabled = true; *active = !st->dark; break;
         case RB_THEME_DARK:   *enabled = true; *active = st->dark;  break;
+        case RB_UI_MINUS:     *enabled = st->uiCanDown; break;
+        case RB_UI_PLUS:      *enabled = st->uiCanUp;   break;
+        case RB_UI_AUTO:      *enabled = true; *active = st->uiAuto; break;
         case RB_SHORTCUTS:    *enabled = true; *active = st->helpOpen; break;
         case RB_ABOUT:        *enabled = true; break;
         case RB_EXT_0: case RB_EXT_1: case RB_EXT_2: case RB_EXT_3:
@@ -231,6 +242,25 @@ static void ExtNumberBlock(LayoutPen *c, int i)
     r->rects[RB_EXTNUM_MINUS_0 + 2 * i] = (Rectangle){ x, y, SMALL_BTN, 24.0f };
     r->extNumValue[i]                   = (Rectangle){ x + SMALL_BTN + 3.0f, y, valueW, 24.0f };
     r->rects[RB_EXTNUM_PLUS_0 + 2 * i]  = (Rectangle){ x + SMALL_BTN + 3.0f + valueW + 3.0f, y, SMALL_BTN, 24.0f };
+    c->x += w + 6.0f;
+}
+
+// Tamaño de la interfaz:   Tamaño de la interfaz
+//                          [−] 125% [+]  [Auto]
+static void UiSizeBlock(LayoutPen *c)
+{
+    Ribbon     *r     = c->r;
+    const char *title = "Tamaño de la interfaz";
+    float valueW = fmaxf(46.0f, MeasureUiText("200%", LABEL_FONT) + 14.0f);
+    float autoW  = SMALL_ICON + 6.0f + MeasureUiText(ITEMS[RB_UI_AUTO].label, LABEL_FONT) + 10.0f;
+    float rowW   = SMALL_BTN + 3.0f + valueW + 3.0f + SMALL_BTN + 6.0f + autoW;
+    float w      = fmaxf(rowW, MeasureUiText(title, LABEL_FONT) + 8.0f);
+    float x      = c->x + (w - rowW) / 2, y = c->y + 26.0f;
+    r->uiSizeLabel       = (Rectangle){ c->x, c->y + 4.0f, w, 16.0f };
+    r->rects[RB_UI_MINUS] = (Rectangle){ x, y, SMALL_BTN, 24.0f };
+    r->uiSizeValue       = (Rectangle){ x + SMALL_BTN + 3.0f, y, valueW, 24.0f };
+    r->rects[RB_UI_PLUS]  = (Rectangle){ x + SMALL_BTN + 3.0f + valueW + 3.0f, y, SMALL_BTN, 24.0f };
+    r->rects[RB_UI_AUTO]  = (Rectangle){ r->rects[RB_UI_PLUS].x + SMALL_BTN + 6.0f, y, autoW, 24.0f };
     c->x += w + 6.0f;
 }
 
@@ -324,13 +354,15 @@ static void AlignBlock(LayoutPen *c)
     c->x += 3 * (cell + 1.0f) + 2.0f;
 }
 
-static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
+// Coloca los botones de la pestaña (desplazados a la izquierda lo que diga scrollX).
+// Devuelve dónde acaba el último
+static float PlaceItems(Ribbon *r, Rectangle area, int tab)
 {
     r->area = area;
     r->tab  = tab;
     r->separatorCount = 0;
     for (int id = 0; id < RB_COUNT; id++) r->rects[id] = (Rectangle){ 0, 0, 0, 0 };   // ocultos
-    LayoutPen c = { r, area.x + 8.0f, area.y + BTN_TOP };
+    LayoutPen c = { r, area.x + 8.0f - r->scrollX, area.y + BTN_TOP };
 
     if (tab == RIBBON_TAB_FILE) {
         Big(&c, RB_NEW);
@@ -344,7 +376,7 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
         SmallColumn(&c, (RibbonItem[]){ RB_PNG_HD, RB_PNG_FULLHD, RB_PNG_2K }, 3);
         Separator(&c);
         SmallColumn(&c, (RibbonItem[]){ RB_CROP_EXPORT, RB_COPY_IMAGE }, 2);
-        return;
+        return c.x;
     }
     if (tab == RIBBON_TAB_OPTIONS) {
         Big(&c, RB_PAGE_A5);
@@ -357,20 +389,22 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
         Big(&c, RB_THEME_LIGHT);
         Big(&c, RB_THEME_DARK);
         Separator(&c);
+        UiSizeBlock(&c);
+        Separator(&c);
         SmallColumn(&c, (RibbonItem[]){ RB_GRID, RB_MAGNET, RB_SHRINK }, 3);
         if (r->extCount > 0 || r->extNumCount > 0) {   // los de las extensiones, al final
             Separator(&c);
             for (int i = 0; i < r->extCount; i++) Big(&c, (RibbonItem)(RB_EXT_0 + i));
             for (int i = 0; i < r->extNumCount; i++) ExtNumberBlock(&c, i);
         }
-        return;
+        return c.x;
     }
     if (tab == RIBBON_TAB_HELP) {
         Big(&c, RB_SHORTCUTS);
         Big(&c, RB_ABOUT);
-        return;
+        return c.x;
     }
-    if (tab != RIBBON_TAB_HOME) return;
+    if (tab != RIBBON_TAB_HOME) return c.x;
 
     Big(&c, RB_UNDO);
     Big(&c, RB_REDO);
@@ -395,6 +429,38 @@ static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
     AlignBlock(&c);
     Separator(&c);
     SmallColumn(&c, (RibbonItem[]){ RB_GRID, RB_MAGNET, RB_SHRINK }, 3);
+    return c.x;
+}
+
+static float MaxScroll(const Ribbon *r)
+{
+    float extra = r->contentWidth + 8.0f - r->area.width;
+    return (extra > 0.0f) ? extra : 0.0f;
+}
+
+// Si los botones no caben a lo ancho (ventana estrecha o interfaz grande), la barra se
+// desplaza: con la rueda encima de ella o con las flechas de los lados
+static void ComputeLayout(Ribbon *r, Rectangle area, int tab)
+{
+    if (tab != r->tab) r->scrollX = 0.0f;   // otra pestaña: desde el principio
+    float end = PlaceItems(r, area, tab);
+    r->contentWidth = end + r->scrollX - area.x;
+    float max = MaxScroll(r), clamped = (r->scrollX > max) ? max : (r->scrollX < 0.0f) ? 0.0f : r->scrollX;
+    if (clamped != r->scrollX) {   // (por ejemplo, la ventana se ha ensanchado)
+        r->scrollX = clamped;
+        PlaceItems(r, area, tab);
+    }
+}
+
+// Flechas de los lados (solo si hay botones ocultos por ese lado)
+static bool ScrollArrow(const Ribbon *r, int side, Rectangle *out)
+{
+    float max = MaxScroll(r);
+    if (side < 0 ? r->scrollX <= 0.5f : r->scrollX >= max - 0.5f) return false;
+    Rectangle a = r->area;
+    *out = (side < 0) ? (Rectangle){ a.x, a.y + 4.0f, SCROLL_ARROW_W, a.height - 8.0f }
+                      : (Rectangle){ a.x + a.width - SCROLL_ARROW_W, a.y + 4.0f, SCROLL_ARROW_W, a.height - 8.0f };
+    return true;
 }
 
 static bool IsVisible(const Ribbon *r, int id) { return r->rects[id].width > 0.0f; }
@@ -462,7 +528,25 @@ RibbonAction RibbonUpdate(Ribbon *r, Rectangle area, int tab, const RibbonState 
     ComputeLayout(r, area, tab);
 
     Vector2    mouse = GetMousePosition();
-    RibbonItem over  = CheckCollisionPointRec(mouse, area) ? ItemAt(r, mouse) : RB_NONE;
+
+    // Barra más ancha que la ventana: rueda encima (vertical u horizontal) o flechas de los lados
+    if (MaxScroll(r) > 0.0f && CheckCollisionPointRec(mouse, area)) {
+        Vector2 wheel = ScrollGetMove();
+        float   move  = -(wheel.x + wheel.y) * SCROLL_STEP;
+        Rectangle arrow;
+        for (int side = -1; side <= 1; side += 2)
+            if (ScrollArrow(r, side, &arrow) && CheckCollisionPointRec(mouse, arrow) &&
+                IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+                move = side * SCROLL_CLICK;
+        if (move != 0.0f) {
+            r->scrollX += move;
+            ComputeLayout(r, area, tab);   // (ajusta el desplazamiento a lo que hay)
+        }
+    }
+    Rectangle  arrowL, arrowR;
+    bool       onArrow = (ScrollArrow(r, -1, &arrowL) && CheckCollisionPointRec(mouse, arrowL)) ||
+                         (ScrollArrow(r, +1, &arrowR) && CheckCollisionPointRec(mouse, arrowR));
+    RibbonItem over  = (CheckCollisionPointRec(mouse, area) && !onArrow) ? ItemAt(r, mouse) : RB_NONE;
 
     // Ayuda: se cuenta el tiempo que el ratón lleva sobre el mismo botón
     if (over != r->hover) { r->hover = over; r->hoverStart = GetTime(); }
@@ -637,6 +721,14 @@ static void FolderIcon(Rectangle b, Color col)
                      { b.x + 21, b.y + 6.5f }, { b.x + 21, b.y + 19 }, { b.x + 1, b.y + 19 } };
     GfxStrokePolygon(p, 6, 1.4f, col);
     DrawLineEx((Vector2){ b.x + 1, b.y + 9.5f }, (Vector2){ b.x + 21, b.y + 9.5f }, 1.2f, col);
+}
+
+// Pantalla: un monitor con su pie
+static void MonitorIcon(Rectangle b, Color col)
+{
+    DrawRectangleLinesEx((Rectangle){ b.x + 1, b.y + 2, 14, 9.5f }, 1.3f, col);
+    DrawLineEx((Vector2){ b.x + 8, b.y + 11.5f }, (Vector2){ b.x + 8, b.y + 14 }, 1.3f, col);
+    DrawLineEx((Vector2){ b.x + 4.5f, b.y + 14.3f }, (Vector2){ b.x + 11.5f, b.y + 14.3f }, 1.3f, col);
 }
 
 // Restablecer: arco casi completo con una punta de flecha en un extremo (como "volver a empezar")
@@ -932,6 +1024,7 @@ static void DrawIcon(RibbonItem id, Rectangle box, Color col)
         case RB_ARROW_CLOSED: ArrowHeadIcon(box, true, col);  break;
         case RB_THEME_LIGHT:  SunIcon(box, col);  break;
         case RB_THEME_DARK:   MoonIcon(box, col); break;
+        case RB_UI_AUTO:      MonitorIcon(box, col); break;
         case RB_SHORTCUTS:    KeyboardIcon(box, col); break;
         case RB_EXT_0: case RB_EXT_1: case RB_EXT_2: case RB_EXT_3:
         case RB_EXT_4: case RB_EXT_5: case RB_EXT_6: case RB_EXT_7:
@@ -1000,10 +1093,24 @@ static void DrawField(const Ribbon *r, RibbonItem id, const RibbonState *st, boo
     }
 }
 
+// Flechas de desplazamiento (encima de los botones que tapan)
+static void DrawScrollArrows(const Ribbon *r)
+{
+    Vector2 mouse = GetMousePosition();
+    for (int side = -1; side <= 1; side += 2) {
+        Rectangle box;
+        if (!ScrollArrow(r, side, &box)) continue;
+        UiDrawPanel(box, CheckCollisionPointRec(mouse, box) ? COL_HOVER : COL_PANEL, COL_PANEL_BORDER, 4.0f);
+        float cx = box.x + box.width / 2, cy = box.y + box.height / 2, d = 3.5f * (float)side;
+        DrawLineEx((Vector2){ cx - d, cy - 6 }, (Vector2){ cx + d, cy }, 1.6f, COL_TEXT);
+        DrawLineEx((Vector2){ cx + d, cy }, (Vector2){ cx - d, cy + 6 }, 1.6f, COL_TEXT);
+    }
+}
+
 void RibbonDraw(const Ribbon *r, const RibbonState *state)
 {
     Rectangle a = r->area;
-    BeginScissorMode((int)a.x, (int)a.y, (int)a.width, (int)a.height);
+    UiBeginScissor(a);
 
     for (int i = 0; i < r->separatorCount; i++)
         DrawLineEx((Vector2){ r->separators[i], a.y + 10 }, (Vector2){ r->separators[i], a.y + a.height - 10 },
@@ -1047,7 +1154,13 @@ void RibbonDraw(const Ribbon *r, const RibbonState *state)
         }
     }
 
-    // Ajustes numéricos de las extensiones: su nombre encima y el valor entre − y +
+    // Tamaño de la interfaz y ajustes numéricos de las extensiones: su nombre encima y el valor
+    // entre − y +
+    if (r->tab == RIBBON_TAB_OPTIONS) {
+        DrawCentered("Tamaño de la interfaz", r->uiSizeLabel, LABEL_FONT, COL_TEXT);
+        UiDrawPanel(r->uiSizeValue, COL_FIELD, COL_PANEL_BORDER, 4.0f);
+        DrawCentered(state->uiSizeText, r->uiSizeValue, LABEL_FONT, state->uiAuto ? COL_TEXT_MUTED : COL_TEXT);
+    }
     if (r->tab == RIBBON_TAB_OPTIONS)
         for (int i = 0; i < r->extNumCount; i++) {
             DrawCentered(r->extNumLabels[i], r->extNumLabel[i], LABEL_FONT, COL_TEXT);
@@ -1055,7 +1168,8 @@ void RibbonDraw(const Ribbon *r, const RibbonState *state)
             DrawCentered(state->extNumText[i], r->extNumValue[i], LABEL_FONT, COL_TEXT);
         }
 
-    EndScissorMode();
+    DrawScrollArrows(r);
+    UiEndScissor();
 }
 
 void RibbonDrawTooltip(const Ribbon *r)

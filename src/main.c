@@ -1,3 +1,4 @@
+#include <math.h>
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +36,7 @@
 #include "extensions.h"
 #include "recent.h"
 #include "recentmenu.h"
+#include "uiscale.h"
 
 #define NOTICE_SECONDS        5.0    // tiempo que se ve el aviso tras guardar o exportar
 #define NOTICE_FADE           0.35   // segundos que tarda en aparecer y en desvanecerse
@@ -51,6 +53,60 @@ static void SetCursorIfChanged(int cursor)
         SetMouseCursor(cursor);
         currentCursor = cursor;
     }
+}
+
+// ---------- Tamaño de la ventana y de la interfaz ----------
+// Tamaño mínimo de la ventana: el mayor de estos dos (si los botones de arriba no caben, la
+// barra se desplaza con la rueda o con sus flechas)
+#define WINDOW_MIN_PX_W  960   // en píxeles reales...
+#define WINDOW_MIN_PX_H  560
+#define WINDOW_MIN_W     700   // ...y en unidades de interfaz (con la interfaz grande, algo más)
+#define WINDOW_MIN_H     420
+#define WINDOW_START_W  1280   // tamaño al abrir Entia (unidades de interfaz)
+#define WINDOW_START_H   720
+#define SCREEN_MIN_W    1100   // la interfaz no se amplía tanto que la pantalla entera tenga
+#define SCREEN_MIN_H     600   // menos que esto (en una de 1920 × 1080, hasta 150 %)
+
+static const int UI_STEPS[] = { 100, 125, 150, 175, 200 };   // tamaños de la interfaz (%)
+#define UI_STEP_COUNT ((int)(sizeof UI_STEPS / sizeof UI_STEPS[0]))
+
+// La escala más grande con la que en la pantalla sigue cabiendo una ventana cómoda
+static float MaxUiScale(void)
+{
+    int   m = GetCurrentMonitor();
+    float s = fminf((float)GetMonitorWidth(m) / SCREEN_MIN_W, (float)GetMonitorHeight(m) / SCREEN_MIN_H);
+    return (s < UI_SCALE_MIN) ? UI_SCALE_MIN : (s > UI_SCALE_MAX) ? UI_SCALE_MAX : s;
+}
+
+// La escala que toca: la elegida en Opciones o la de Windows (0), sin pasar de lo que cabe
+static float WantedUiScale(int percent)
+{
+    float want = (percent == 0) ? UiSystemScale() : percent / 100.0f;
+    float max  = MaxUiScale();
+    return (want > max) ? max : (want < UI_SCALE_MIN) ? UI_SCALE_MIN : want;
+}
+
+// Aplica la escala: letras, ratón y tamaño mínimo de la ventana (si queda más pequeña, crece)
+static void ApplyUiScale(float scale)
+{
+    UiScaleSet(scale);
+    int minW = (int)fmaxf(WINDOW_MIN_PX_W, WINDOW_MIN_W * scale + 0.5f);
+    int minH = (int)fmaxf(WINDOW_MIN_PX_H, WINDOW_MIN_H * scale + 0.5f);
+    SetWindowMinSize(minW, minH);
+    if (!IsWindowMaximized() && (GetScreenWidth() < minW || GetScreenHeight() < minH))
+        SetWindowSize(GetScreenWidth() < minW ? minW : GetScreenWidth(), GetScreenHeight() < minH ? minH : GetScreenHeight());
+}
+
+// Botones − y + del tamaño de la interfaz: el siguiente tamaño más pequeño o más grande (0 si no hay)
+static int NextUiStep(int direction)
+{
+    int current = (int)(UiScale() * 100.0f + 0.5f), max = (int)(MaxUiScale() * 100.0f + 0.5f);
+    if (direction < 0) {
+        for (int i = UI_STEP_COUNT - 1; i >= 0; i--) if (UI_STEPS[i] < current) return UI_STEPS[i];
+    } else {
+        for (int i = 0; i < UI_STEP_COUNT; i++) if (UI_STEPS[i] > current && UI_STEPS[i] <= max) return UI_STEPS[i];
+    }
+    return 0;
 }
 
 // Lo que la barra de Inicio necesita saber para pintar sus botones
@@ -74,6 +130,10 @@ static RibbonState MakeRibbonState(const History *history, Tool tool, const Sele
     st.cropExport   = SettingsGet()->cropExport;
     st.helpOpen     = helpOpen;
     st.recentCount  = RecentCount();
+    st.uiAuto       = SettingsGet()->uiScale == 0;
+    st.uiCanDown    = NextUiStep(-1) != 0;
+    st.uiCanUp      = NextUiStep(+1) != 0;
+    snprintf(st.uiSizeText, sizeof st.uiSizeText, "%d%%", (int)(UiScale() * 100.0f + 0.5f));
     for (int i = 0; i < ExtensionsToggleCount() && i < RIBBON_EXT_MAX; i++) st.extOn[i] = ExtensionsToggleOn(i);
     for (int i = 0; i < ExtensionsNumberCount() && i < RIBBON_EXTNUM_MAX; i++) {
         ExtensionsNumberText(i, st.extNumText[i], sizeof st.extNumText[i]);
@@ -267,15 +327,28 @@ int main(int argc, char **argv)
     int startCount = PlatformGetArgs(startPaths, OPEN_QUEUE_MAX);
     if (PlatformInstanceForward(startPaths, startCount)) return 0;
 
-    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT);
-    InitWindow(1280, 720, "Entia - Sin título");
-    SetWindowMinSize(1140, 560);   // lo justo para que quepan todos los botones de Inicio
+    // La ventana se crea oculta: antes de mostrarla se ajusta a la escala de la interfaz y se centra
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_HIDDEN);
+    InitWindow(WINDOW_START_W, WINDOW_START_H, "Entia - Sin título");
+    SettingsLoad();   // preferencias guardadas (entia.cfg): imán, rejilla, modo oscuro, tamaño...
+    {
+        float scale = WantedUiScale(SettingsGet()->uiScale);
+        ApplyUiScale(scale);
+        int monitor = GetCurrentMonitor();
+        int mw = GetMonitorWidth(monitor), mh = GetMonitorHeight(monitor);
+        int w  = (int)(WINDOW_START_W * scale + 0.5f), h = (int)(WINDOW_START_H * scale + 0.5f);
+        if (w > mw * 9 / 10) w = mw * 9 / 10;
+        if (h > mh * 85 / 100) h = mh * 85 / 100;
+        SetWindowSize(w, h);
+        Vector2 mp = GetMonitorPosition(monitor);
+        SetWindowPosition((int)mp.x + (mw - w) / 2, (int)mp.y + (mh - h) / 2);
+        ClearWindowState(FLAG_WINDOW_HIDDEN);
+    }
     SetTargetFPS(60);
     SetExitKey(KEY_NULL);   // Esc no cierra la app
     PlatformInstanceListen(GetWindowHandle());   // (para recibir lo que abran otras copias)
     FontsLoad();
     ScrollInit();
-    SettingsLoad();   // preferencias guardadas (entia.cfg): imán, rejilla, modo oscuro...
     RecentLoad();     // lista de diagramas recientes (recientes.txt)
 
     Settings  *prefs     = SettingsGet();
@@ -368,7 +441,7 @@ int main(int argc, char **argv)
     double    noticeUntil = 0.0;
     ToastKind noticeKind  = TOAST_OK;
 
-    Layout L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
+    Layout L = LayoutCompute((int)ceilf(UiScreenWidth()), (int)ceilf(UiScreenHeight()), prefs->panelWidth);
 
     for (;;)
     {
@@ -386,8 +459,15 @@ int main(int argc, char **argv)
 
         ThemeUpdate(GetFrameTime());   // transición entre modo claro y oscuro
 
+        // Tamaño de la interfaz: si se cambió en Opciones, o la ventana pasó a una pantalla con
+        // otra escala de Windows (en automático)
+        {
+            float want = WantedUiScale(prefs->uiScale);
+            if (fabsf(want - UiScale()) > 0.001f) ApplyUiScale(want);
+        }
+
         // ===== 1) Calcular zonas =====
-        L = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
+        L = LayoutCompute((int)ceilf(UiScreenWidth()), (int)ceilf(UiScreenHeight()), prefs->panelWidth);
         bool ctrlDown = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
         bool keysFree = !zoomInput.active && !RibbonIsTyping(&ribbon);   // (no se escribe en un campo)
 
@@ -665,7 +745,7 @@ int main(int argc, char **argv)
             }
         }
         if (prefs->panelWidth != (int)L.leftPanel.width) {   // las zonas cambian en este mismo fotograma
-            L          = LayoutCompute(GetScreenWidth(), GetScreenHeight(), prefs->panelWidth);
+            L          = LayoutCompute((int)ceilf(UiScreenWidth()), (int)ceilf(UiScreenHeight()), prefs->panelWidth);
             overCanvas = CheckCollisionPointRec(mouse, L.canvas);
             world      = GetScreenToWorld2D(mouse, CanvasViewCamera(view, L.canvas));
         }
@@ -726,6 +806,15 @@ int main(int argc, char **argv)
                     ThemeSetDark(prefs->darkMode);
                     break;
                 case RB_SHORTCUTS: ToggleHelpWindow(&helpWindow); break;
+                case RB_UI_MINUS:
+                case RB_UI_PLUS: {
+                    int step = NextUiStep(act.item == RB_UI_MINUS ? -1 : +1);
+                    if (step != 0) prefs->uiScale = step;
+                    break;
+                }
+                case RB_UI_AUTO:   // de automático a fijo (el tamaño actual), o al revés
+                    prefs->uiScale = (prefs->uiScale == 0) ? (int)(UiScale() * 100.0f + 0.5f) : 0;
+                    break;
                 case RB_EXT_0: case RB_EXT_1: case RB_EXT_2: case RB_EXT_3:
                 case RB_EXT_4: case RB_EXT_5: case RB_EXT_6: case RB_EXT_7:
                     ExtensionsToggleFlip(act.item - RB_EXT_0);
@@ -913,7 +1002,9 @@ int main(int argc, char **argv)
                           IsMouseButtonDown(MOUSE_BUTTON_MIDDLE) || ScrollGetMove().x != 0.0f ||
                           ScrollGetMove().y != 0.0f;
             lastMousePos = m;
-            ExtensionsFrame(active, (int)L.canvas.x, (int)L.canvas.y, (int)L.canvas.width, (int)L.canvas.height);
+            float s = UiScale();   // (las extensiones trabajan en píxeles reales de la ventana)
+            ExtensionsFrame(active, (int)(L.canvas.x * s), (int)(L.canvas.y * s),
+                            (int)(L.canvas.width * s), (int)(L.canvas.height * s));
             bool warning;
             if (ExtensionsTakeNotice(notice, sizeof notice, &warning)) {
                 noticeUntil = GetTime() + NOTICE_SECONDS;
@@ -921,8 +1012,9 @@ int main(int argc, char **argv)
             }
         }
 
-        // Preferencias: se guardan en entia.cfg en cuanto cambian (al soltar el ratón, no a cada paso)
-        if (!IsMouseButtonDown(MOUSE_BUTTON_LEFT) && SettingsChanged()) SettingsSave();
+        // Preferencias: se guardan en entia.cfg en cuanto cambian (así la ventana de atajos cambia
+        // de tema a la vez). El ancho del panel, al terminar de arrastrar su borde (no a cada paso)
+        if (!resizingPanel && SettingsChanged()) SettingsSave();
 
         // Copia de recuperación tras cada cambio (o se borra si ya está todo guardado)
         for (int i = 0; i < tabs.count; i++)
@@ -985,7 +1077,7 @@ int main(int argc, char **argv)
         UpdateWindowTitle(docName, dirty);
 
         // ===== 3) Dibujar =====
-        BeginDrawing();
+        UiBeginDrawing();
             ClearBackground(COL_WINDOW_BG);
             UiDrawTopBar(L.menuBar, L.ribbon, activeTab);
             RibbonDraw(&ribbon, &ribbonState);

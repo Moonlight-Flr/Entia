@@ -44,7 +44,8 @@ set_target_properties(extension PROPERTIES PREFIX "" OUTPUT_NAME "extension" C_V
 ## Lo que puede hacer (versión 1 de la interfaz)
 
 - **Cada fotograma** (`frame`): sabe el tiempo, el tamaño de la ventana, dónde está el lienzo y
-  si se está usando Entia.
+  si se está usando Entia. El tamaño de la ventana, el lienzo y `drawWidth`/`drawHeight` van
+  siempre en **píxeles reales** de la ventana, aunque la interfaz esté ampliada (125 %, 150 %...).
 - **Mostrar una imagen** en el centro del lienzo, encima de todo y sin tapar los clics, con una
   sombra suave (`EntiaOverlay`: píxeles RGBA, tamaño, transparencia y, si se quiere, tamaño en
   pantalla). Nunca se sale del lienzo. Cambia `serial` cuando cambien los píxeles, para que

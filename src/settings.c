@@ -15,6 +15,7 @@ static const Settings DEFAULTS = {
     .darkMode    = false,
     .panelWidth  = UI_PANEL_W,
     .cropExport  = false,   // por defecto, la hoja entera (como siempre)
+    .uiScale     = 0,       // automático: la escala de Windows
 };
 
 static Settings settings = DEFAULTS;
@@ -64,6 +65,8 @@ void SettingsLoad(void)
             else if (strcmp(key, "flecha_cerrada") == 0)  settings.closedArrow = value != 0;
             else if (strcmp(key, "modo_oscuro") == 0)     settings.darkMode    = value != 0;
             else if (strcmp(key, "exportar_solo_diagrama") == 0) settings.cropExport = value != 0;
+            else if (strcmp(key, "tamano_interfaz") == 0)
+                settings.uiScale = (value == 0) ? 0 : ClampInt(value, 100, 200);
             else if (strcmp(key, "ancho_panel") == 0)
                 settings.panelWidth = ClampInt(value, UI_PANEL_MIN_W, UI_PANEL_MAX_W);
         }
@@ -88,6 +91,7 @@ bool SettingsSave(void)
     fprintf(f, "modo_oscuro = %d\n",    settings.darkMode);
     fprintf(f, "ancho_panel = %d\n",    settings.panelWidth);
     fprintf(f, "exportar_solo_diagrama = %d\n", settings.cropExport);
+    fprintf(f, "tamano_interfaz = %d\n", settings.uiScale);   // 0 = automático
     bool ok = !ferror(f);
     if (fclose(f) != 0) ok = false;
     return ok;

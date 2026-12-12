@@ -28,6 +28,7 @@ typedef enum {
     RB_COPY_IMAGE, RB_CROP_EXPORT,            // copiar como imagen · exportar solo el diagrama
     RB_RECENT,                                // lista de diagramas recientes
     RB_CONN_RESET,                            // restablecer las conexiones seleccionadas
+    RB_UI_MINUS, RB_UI_PLUS, RB_UI_AUTO,      // Opciones: tamaño de la interfaz
     RB_ALIGN_LEFT, RB_ALIGN_CENTER, RB_ALIGN_RIGHT,     // Inicio: alinear...
     RB_ALIGN_TOP, RB_ALIGN_MIDDLE, RB_ALIGN_BOTTOM,
     RB_DISTRIBUTE_H, RB_DISTRIBUTE_V,                   // ...y repartir
@@ -63,6 +64,10 @@ typedef struct {
     bool    dark;          // modo oscuro
     bool    helpOpen;      // panel de atajos abierto
     int     recentCount;   // diagramas en la lista de recientes
+    char    uiSizeText[24];   // tamaño de la interfaz ("125%")
+    bool    uiCanDown;
+    bool    uiCanUp;
+    bool    uiAuto;           // el de Windows
     bool    extOn[RIBBON_EXT_MAX];   // estado de los interruptores de las extensiones
     char    extNumText[RIBBON_EXTNUM_MAX][16];   // valor de sus ajustes numéricos ("50%")
     bool    extNumCanDown[RIBBON_EXTNUM_MAX];
@@ -93,6 +98,10 @@ typedef struct {
     int         extNumCount;
     Rectangle   extNumValue[RIBBON_EXTNUM_MAX];    // dónde va el valor (entre − y +)
     Rectangle   extNumLabel[RIBBON_EXTNUM_MAX];    // y su nombre (encima)
+    Rectangle   uiSizeValue;                       // tamaño de la interfaz: el valor...
+    Rectangle   uiSizeLabel;                       // ...y su nombre
+    float       scrollX;        // desplazamiento si los botones no caben a lo ancho
+    float       contentWidth;   // ancho que ocupan todos los botones de la pestaña
     int        tab;               // pestaña cuyos botones se muestran
     Rectangle  rects[RB_COUNT];   // zona de cada botón
     float      separators[12];    // líneas verticales entre grupos (x)

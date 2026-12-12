@@ -1,6 +1,8 @@
 #include "layout.h"
 #include "theme.h"
 
+#define LAYOUT_CANVAS_MIN_W 300.0f   // ancho mínimo del lienzo (el panel se estrecha antes)
+
 Layout LayoutCompute(int screenW, int screenH, int panelW)
 {
     Layout L;
@@ -19,7 +21,11 @@ Layout LayoutCompute(int screenW, int screenH, int panelW)
     float top    = L.ribbon.y + L.ribbon.height + g;
     float bottom = L.statusBar.y - g;
 
-    L.leftPanel = (Rectangle){ g, top, (float)panelW, bottom - top };
+    // Con la ventana estrecha, el panel cede para que al lienzo le quede sitio
+    float panel = (float)panelW, room = W - 3*g - LAYOUT_CANVAS_MIN_W;
+    if (panel > room)             panel = room;
+    if (panel < UI_PANEL_MIN_W)   panel = UI_PANEL_MIN_W;
+    L.leftPanel = (Rectangle){ g, top, panel, bottom - top };
 
     float cx = L.leftPanel.x + L.leftPanel.width + g;   // x donde empieza el área del documento
     float cw = W - g - cx;                               // ancho del área del documento

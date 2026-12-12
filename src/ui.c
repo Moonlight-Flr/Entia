@@ -3,6 +3,7 @@
 #include "ui.h"
 #include "theme.h"
 #include "fonts.h"
+#include "uiscale.h"
 
 // ---------- Utilidades internas ----------
 
@@ -285,8 +286,8 @@ void UiEllipsize(const char *text, int size, float maxWidth, char *out, size_t o
 void UiDrawTooltip(const char *text, float x, float y)
 {
     float w = MeasureUiText(text, TOOLTIP_FONT) + 16.0f, h = TOOLTIP_FONT + 12.0f;
-    if (x + w > GetScreenWidth() - 4)  x = GetScreenWidth() - 4 - w;
-    if (y + h > GetScreenHeight() - 4) y = GetScreenHeight() - 4 - h;
+    if (x + w > UiScreenWidth() - 4)  x = UiScreenWidth() - 4 - w;
+    if (y + h > UiScreenHeight() - 4) y = UiScreenHeight() - 4 - h;
     if (x < 4) x = 4;
     Rectangle box = { x, y, w, h };
     DrawRectangleRounded(box, 0.3f, 6, (Color){ 50, 52, 58, 240 });

@@ -2,6 +2,7 @@
 #include <string.h>
 #include "texteditor.h"
 #include "theme.h"
+#include "uiscale.h"
 
 #define MULTI_CLICK_TIME   0.4     // segundos entre clics para que cuenten como doble/triple
 #define MULTI_CLICK_DIST   5.0f    // píxeles de pantalla de margen entre esos clics
@@ -454,8 +455,8 @@ void TextEditorDraw(const TextEditor *e, const Document *doc, Rectangle canvas,
     if (text == NULL || !EditedLayout(e, doc, &layout) || layout.count == 0) return;
     float px = 1.0f / view->zoom;
 
-    BeginScissorMode((int)canvas.x, (int)canvas.y, (int)canvas.width, (int)canvas.height);
-    BeginMode2D(CanvasViewCamera(view, canvas));
+    UiBeginScissor(canvas);
+    UiBeginCamera(CanvasViewCamera(view, canvas));
 
     // Etiqueta: un recuadro suave indica dónde se está escribiendo
     const Connection *c = EditedConnection(e, doc);
@@ -486,6 +487,6 @@ void TextEditorDraw(const TextEditor *e, const Document *doc, Rectangle canvas,
                    1.5f * px, COL_TEXT);
     }
 
-    EndMode2D();
-    EndScissorMode();
+    UiEndCamera();
+    UiEndScissor();
 }

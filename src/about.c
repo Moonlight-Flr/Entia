@@ -9,6 +9,7 @@
 #include "version.h"
 #include "licenses.h"
 #include "extensions.h"
+#include "uiscale.h"
 
 #define BOX_W         560.0f    // página principal
 #define LIC_MAX_W     720.0f    // página de licencias
@@ -88,7 +89,7 @@ static AboutResult MainPage(Vector2 mouse, bool click)
 {
     float     inner = BOX_W - 2 * PAD;
     float     h     = PAD + 40 + 22 + 24 + 18 + 26 + CreditsHeight(inner) + ExtensionsHeight(inner) + 12 + BTN_H + PAD;
-    Rectangle box   = { (GetScreenWidth() - BOX_W) / 2, (GetScreenHeight() - h) / 2, BOX_W, h };
+    Rectangle box   = { (UiScreenWidth() - BOX_W) / 2, (UiScreenHeight() - h) / 2, BOX_W, h };
     if (click && !CheckCollisionPointRec(mouse, box)) return ABOUT_CLOSE;   // clic fuera
 
     UiDrawPanel(box, COL_PANEL, COL_PANEL_BORDER, 8.0f);
@@ -164,9 +165,9 @@ static float Clampf(float v, float lo, float hi) { return (v < lo) ? lo : (v > h
 
 static AboutResult LicensePage(Vector2 mouse, bool click, float *scroll)
 {
-    float     w   = (GetScreenWidth() - 80.0f < LIC_MAX_W) ? GetScreenWidth() - 80.0f : LIC_MAX_W;
-    float     h   = GetScreenHeight() - 80.0f;
-    Rectangle box = { (GetScreenWidth() - w) / 2, 40.0f, w, h };
+    float     w   = (UiScreenWidth() - 80.0f < LIC_MAX_W) ? UiScreenWidth() - 80.0f : LIC_MAX_W;
+    float     h   = UiScreenHeight() - 80.0f;
+    Rectangle box = { (UiScreenWidth() - w) / 2, 40.0f, w, h };
     if (click && !CheckCollisionPointRec(mouse, box)) return ABOUT_CLOSE;
 
     UiDrawPanel(box, COL_PANEL, COL_PANEL_BORDER, 8.0f);
@@ -187,7 +188,7 @@ static AboutResult LicensePage(Vector2 mouse, bool click, float *scroll)
     *scroll = Clampf(*scroll + move, 0.0f, max);
 
     DrawLineEx((Vector2){ text.x, text.y - 6 }, (Vector2){ text.x + text.width, text.y - 6 }, 1.0f, COL_PANEL_BORDER);
-    BeginScissorMode((int)text.x, (int)text.y, (int)text.width + 8, (int)text.height);
+    UiBeginScissor((Rectangle){ text.x, text.y, text.width + 8, text.height });
     int first = (int)(*scroll / LINE_H);
     for (int i = first; i < licCount; i++) {
         float y = text.y + i * LINE_H - *scroll;
@@ -195,7 +196,7 @@ static AboutResult LicensePage(Vector2 mouse, bool click, float *scroll)
         if (licLines[i].title) UiDrawLine(licLines[i].line, text.x, y, 14, COL_ACCENT);
         else                   UiDrawLine(licLines[i].line, text.x, y + 1, TEXT_FONT, COL_TEXT);
     }
-    EndScissorMode();
+    UiEndScissor();
     if (max > 0.0f) {
         float barH = text.height * (text.height / total);
         float barY = text.y + (text.height - barH) * (*scroll / max);
@@ -243,13 +244,13 @@ void AboutRun(Texture2D background)
         if (IsKeyPressed(KEY_ESCAPE)) break;
         if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) break;
 
-        BeginDrawing();
+        UiBeginDrawing();
             ClearBackground(COL_WINDOW_BG);
             // Lo que había detrás, oscurecido (ajustado al tamaño actual de la ventana)
             DrawTexturePro(background, (Rectangle){ 0, 0, (float)background.width, (float)background.height },
-                           (Rectangle){ 0, 0, (float)GetScreenWidth(), (float)GetScreenHeight() },
+                           (Rectangle){ 0, 0, (float)UiScreenWidth(), (float)UiScreenHeight() },
                            (Vector2){ 0, 0 }, 0.0f, WHITE);
-            DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), (Color){ 0, 0, 0, 110 });
+            DrawRectangleRec((Rectangle){ 0, 0, UiScreenWidth(), UiScreenHeight() }, (Color){ 0, 0, 0, 110 });
 
             AboutResult r = licenses ? LicensePage(mouse, click, &scroll) : MainPage(mouse, click);
             ScrollEndFrame();
@@ -261,9 +262,9 @@ void AboutRun(Texture2D background)
     }
     // Un fotograma más, para que el clic o la tecla que la ha cerrado (Esc, Enter) no le llegue
     // también al resto de Entia al volver
-    BeginDrawing();
+    UiBeginDrawing();
         DrawTexturePro(background, (Rectangle){ 0, 0, (float)background.width, (float)background.height },
-                       (Rectangle){ 0, 0, (float)GetScreenWidth(), (float)GetScreenHeight() },
+                       (Rectangle){ 0, 0, (float)UiScreenWidth(), (float)UiScreenHeight() },
                        (Vector2){ 0, 0 }, 0.0f, WHITE);
     EndDrawing();
     UnloadTexture(background);
