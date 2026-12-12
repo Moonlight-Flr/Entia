@@ -38,6 +38,7 @@
 #include "extensions.h"
 #include "recent.h"
 #include "recentmenu.h"
+#include "choicemenu.h"
 #include "idle.h"
 #include "notice.h"
 #include "opener.h"
@@ -57,6 +58,12 @@
 
 // Antes de guardar, abrir o cerrar: termina la escritura en curso y apunta el último cambio
 // en el historial (así cuenta para saber si hay cambios sin guardar)
+// Opción elegida en el desplegable de una extensión: ¿la acepta? (puede abrir una ventana)
+static bool AcceptExtensionChoice(int option, void *user)
+{
+    return ExtensionsChoiceTry(*(const int *)user, option);
+}
+
 static void SettlePendingEdits(TextEditor *editor, Document *doc, History *history)
 {
     if (editor->active) TextEditorCommit(editor, doc);
@@ -180,9 +187,10 @@ int main(int argc, char **argv)
     Ribbon ribbon;
     RibbonInit(&ribbon);
 
-    // Extensiones (carpeta "extensiones" junto al programa; sin ella, nada). Sus interruptores
-    // salen en la pestaña Opciones
+    // Extensiones (carpeta "extensiones" junto al programa; sin ella, nada). Sus controles
+    // salen en la pestaña Extensiones (que solo aparece si hay alguna), un grupo por cada una
     ExtensionsLoad();
+    UiSetExtensionsTab(ExtensionsCount() > 0);
     {
         const char *labels[RIBBON_EXT_MAX], *tips[RIBBON_EXT_MAX];
         int n = ExtensionsToggleCount();
@@ -194,6 +202,28 @@ int main(int argc, char **argv)
         if (n > RIBBON_EXTNUM_MAX) n = RIBBON_EXTNUM_MAX;
         for (int i = 0; i < n; i++) { numLabels[i] = ExtensionsNumberLabel(i); numTips[i] = ExtensionsNumberTooltip(i); }
         RibbonSetExtensionNumbers(&ribbon, numLabels, numTips, n);
+        const char *choiceLabels[RIBBON_EXTCHOICE_MAX], *choiceTips[RIBBON_EXTCHOICE_MAX];
+        n = ExtensionsChoiceCount();
+        if (n > RIBBON_EXTCHOICE_MAX) n = RIBBON_EXTCHOICE_MAX;
+        for (int i = 0; i < n; i++) {
+            choiceLabels[i] = ExtensionsChoiceLabel(i);
+            choiceTips[i]   = ExtensionsChoiceTooltip(i);
+            const char *options[RIBBON_CHOICE_OPTIONS_MAX];
+            int         optionCount = ExtensionsChoiceOptionCount(i);
+            for (int k = 0; k < optionCount && k < RIBBON_CHOICE_OPTIONS_MAX; k++) options[k] = ExtensionsChoiceOption(i, k);
+            RibbonSetExtensionChoiceOptions(&ribbon, i, options, optionCount);
+        }
+        RibbonSetExtensionChoices(&ribbon, choiceLabels, choiceTips, n);
+        const char *names[RIBBON_EXTGROUP_MAX];
+        int toggles[RIBBON_EXTGROUP_MAX], numbers[RIBBON_EXTGROUP_MAX], choices[RIBBON_EXTGROUP_MAX];
+        int groups = ExtensionsCount() < RIBBON_EXTGROUP_MAX ? ExtensionsCount() : RIBBON_EXTGROUP_MAX;
+        for (int g = 0; g < groups; g++) {
+            names[g]   = ExtensionsName(g);
+            toggles[g] = ExtensionsToggleCountOf(g);
+            numbers[g] = ExtensionsNumberCountOf(g);
+            choices[g] = ExtensionsChoiceCountOf(g);
+        }
+        RibbonSetExtensionGroups(&ribbon, names, toggles, numbers, choices, groups);
     }
     Vector2 lastMousePos = { 0 };   // (para decir a las extensiones si se está usando Entia)
 
@@ -230,6 +260,7 @@ int main(int argc, char **argv)
     static OpenQueue openQueue;
     for (int i = 0; i < startCount; i++) OpenQueueAdd(&openQueue, startPaths[i]);
     bool showRecent = false;   // lista de Recientes (se abre tras dibujar el fotograma)
+    int  showChoice = -1;      // desplegable de una extensión que hay que abrir (o -1)
     Texture2D recentBackground = { 0 };
 
     // Peticiones que se atienden al principio del fotograma siguiente (abrir, cerrar...)
@@ -482,6 +513,9 @@ int main(int argc, char **argv)
                 case RB_SHORTCUTS: ToggleHelpWindow(&helpWindow); break;
                 case RB_ABOUT:     showAbout = true;       break;
                 case RB_RECENT:    showRecent = true;      break;
+                case RB_EXTCHOICE_0: case RB_EXTCHOICE_1: case RB_EXTCHOICE_2: case RB_EXTCHOICE_3:
+                    showChoice = act.item - RB_EXTCHOICE_0;
+                    break;
                 default: break;
             }
         }
@@ -677,7 +711,7 @@ int main(int argc, char **argv)
             PlacementDrawPreview(&placement, L.canvas, view, doc);   // encima de todo
             NoticeDraw(L.canvas);   // aviso de "Guardado", "Exportado"...: aparece y se va suavemente
 
-            if (!showRecent) {   // encima de todo (no detrás de Recientes)
+            if (!showRecent && showChoice < 0) {   // encima de todo (no detrás de las listas)
                 RibbonDrawTooltip(&ribbon);
                 PaletteDrawTooltip(L.leftPanel);
             }
@@ -686,7 +720,7 @@ int main(int argc, char **argv)
 
             ScrollEndFrame();   // los movimientos de rueda de este fotograma ya se han usado
             if (showAbout) aboutBackground = AboutCaptureBackground();   // el fotograma, para verlo detrás
-            else if (showRecent) recentBackground = AboutCaptureBackground();
+            else if (showRecent || showChoice >= 0) recentBackground = AboutCaptureBackground();
         EndDrawing();
         shownTab = tab;   // (para cerrar una pestaña con cambios: se pregunta cuando ya se ve)
 
@@ -704,6 +738,19 @@ int main(int argc, char **argv)
             AppWindowCursorChanged(MOUSE_CURSOR_DEFAULT);   // (RecentMenuRun también)
             if (pick == RECENT_MENU_CLEAR) RecentClear();
             else if (pick >= 0)            OpenQueueAdd(&openQueue, RecentGet(pick));
+        }
+
+        // Desplegable de una extensión: igual, con su propio bucle
+        if (showChoice >= 0) {
+            int         index = showChoice;
+            const char *options[RIBBON_CHOICE_OPTIONS_MAX];
+            int         count = ExtensionsChoiceOptionCount(index);
+            if (count > RIBBON_CHOICE_OPTIONS_MAX) count = RIBBON_CHOICE_OPTIONS_MAX;
+            for (int k = 0; k < count; k++) options[k] = ExtensionsChoiceOption(index, k);
+            showChoice = -1;
+            ChoiceMenuRun(recentBackground, ribbon.rects[RB_EXTCHOICE_0 + index], options, count,
+                          ExtensionsChoiceSelected(index), AcceptExtensionChoice, &index);
+            AppWindowCursorChanged(MOUSE_CURSOR_DEFAULT);
         }
 
         // ===== 4) Reposo: si no se toca nada ni hay nada moviéndose, se espera =====

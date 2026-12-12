@@ -19,20 +19,39 @@ void ExtensionsUnload(void);   // al cerrar Entia
 int                   ExtensionsCount(void);
 const EntiaExtension *ExtensionsGet(int index);
 
-// Interruptores de todas las extensiones, seguidos (para la pestaña Opciones)
+// Cada extensión es un grupo en la pestaña Extensiones: su nombre y cuántos controles de cada
+// clase pone (en las listas "de todas" de abajo van seguidos, extensión tras extensión)
+const char *ExtensionsName(int index);
+int         ExtensionsToggleCountOf(int index);
+int         ExtensionsNumberCountOf(int index);
+int         ExtensionsChoiceCountOf(int index);
+
+// Interruptores de todas las extensiones, seguidos
 int         ExtensionsToggleCount(void);
 const char *ExtensionsToggleLabel(int index);
 const char *ExtensionsToggleTooltip(int index);
 bool        ExtensionsToggleOn(int index);
+bool        ExtensionsToggleEnabled(int index);   // (si no, en gris: ver isEnabled)
 void        ExtensionsToggleFlip(int index);
 
-// Ajustes numéricos de todas las extensiones, seguidos (para la pestaña Opciones)
+// Ajustes numéricos de todas las extensiones, seguidos
 int         ExtensionsNumberCount(void);
 const char *ExtensionsNumberLabel(int index);
 const char *ExtensionsNumberTooltip(int index);
 void        ExtensionsNumberText(int index, char *out, int size);   // "50%"
+bool        ExtensionsNumberEnabled(int index);
 bool        ExtensionsNumberCanStep(int index, int direction);      // -1 bajar, +1 subir
 void        ExtensionsNumberStep(int index, int direction);
+
+// Desplegables de todas las extensiones, seguidos (versión 2 de la interfaz)
+int         ExtensionsChoiceCount(void);
+const char *ExtensionsChoiceLabel(int index);
+const char *ExtensionsChoiceTooltip(int index);
+int         ExtensionsChoiceOptionCount(int index);
+const char *ExtensionsChoiceOption(int index, int option);
+bool        ExtensionsChoiceEnabled(int index);
+int         ExtensionsChoiceSelected(int index);              // -1 si ninguna
+bool        ExtensionsChoiceTry(int index, int option);       // ¿la acepta la extensión?
 
 // Cada fotograma (userActive: se ha usado el ratón o el teclado en Entia; canvas: zona del lienzo)
 void ExtensionsFrame(bool userActive, int canvasX, int canvasY, int canvasWidth, int canvasHeight);

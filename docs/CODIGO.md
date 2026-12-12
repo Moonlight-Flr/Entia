@@ -45,7 +45,7 @@ Qué hace cada archivo de `src/`. Cada `.c` tiene su `.h` con lo que ofrece a lo
 | `fonts.c` | Letras de la interfaz (Inter) y de los diagramas (Arimo), incrustadas en el .exe |
 | `gfx.c` | Dibujo auxiliar (polígonos, líneas discontinuas...) |
 | `layout.c` | Zonas de la ventana (barra, panel, pestañas, lienzo, barra de estado) |
-| `ribbon.c` | La barra de botones (Archivo, Inicio, Opciones, Ayuda): colocación, dibujo y clics |
+| `ribbon.c` | La barra de botones (Archivo, Inicio, Opciones, Ayuda y Extensiones): colocación, dibujo y clics |
 | `actions.c` | Qué hace cada botón de la barra que cambia el diagrama o una preferencia |
 | `palette.c` | Panel de símbolos (con su ayuda al dejar el ratón encima) |
 | `tabstrip.c` | Fila de pestañas de diagramas (cerrar, +, arrastrar para reordenar) |
@@ -55,6 +55,7 @@ Qué hace cada archivo de `src/`. Cada `.c` tiene su `.h` con lo que ofrece a lo
 | `textinput.c` | Campos de texto de una línea (zoom, letra, tamaño) |
 | `scroll.c` | Rueda del ratón y touchpad |
 | `recentmenu.c` | Lista desplegable de Recientes |
+| `choicemenu.c` | Lista de los desplegables de las extensiones (pestaña Extensiones) |
 | `about.c` | Ventana "Acerca de" y licencias |
 | `help.c` | Ventana de atajos (F1), que es otra copia de Entia |
 | `licenses.c` | Textos de las licencias de raylib, Inter y Arimo |
@@ -73,7 +74,7 @@ Qué hace cada archivo de `src/`. Cada `.c` tiene su `.h` con lo que ofrece a lo
 | `pdf.c` | Escribir PDF vectoriales |
 | `settings.c` | Preferencias (`entia.cfg`) |
 | `platform.c` | Todo lo que depende del sistema (Windows / Linux): ventanas de abrir y guardar, rutas, procesos, una sola copia... |
-| `extensions.c` | Cargar extensiones (ver `EXTENSIONES.md` y `entia_extension.h`) |
+| `extensions.c` | Cargar extensiones (ver `EXTENSIONES.md` y `entia_extension.h`); sus controles salen en la pestaña Extensiones |
 
 ## Cabeceras sin `.c`
 

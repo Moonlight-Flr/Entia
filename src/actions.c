@@ -36,11 +36,20 @@ RibbonState ActionsRibbonState(const History *history, Tool tool, const Selectio
     st.uiCanDown    = AppWindowNextUiStep(-1) != 0;
     st.uiCanUp      = AppWindowNextUiStep(+1) != 0;
     snprintf(st.uiSizeText, sizeof st.uiSizeText, "%d%%", (int)(UiScale() * 100.0f + 0.5f));
-    for (int i = 0; i < ExtensionsToggleCount() && i < RIBBON_EXT_MAX; i++) st.extOn[i] = ExtensionsToggleOn(i);
+    for (int i = 0; i < ExtensionsToggleCount() && i < RIBBON_EXT_MAX; i++) {
+        st.extOn[i]            = ExtensionsToggleOn(i);
+        st.extToggleEnabled[i] = ExtensionsToggleEnabled(i);
+    }
     for (int i = 0; i < ExtensionsNumberCount() && i < RIBBON_EXTNUM_MAX; i++) {
         ExtensionsNumberText(i, st.extNumText[i], sizeof st.extNumText[i]);
         st.extNumCanDown[i] = ExtensionsNumberCanStep(i, -1);
         st.extNumCanUp[i]   = ExtensionsNumberCanStep(i, +1);
+        st.extNumEnabled[i] = ExtensionsNumberEnabled(i);
+    }
+    for (int i = 0; i < ExtensionsChoiceCount() && i < RIBBON_EXTCHOICE_MAX; i++) {
+        int sel = ExtensionsChoiceSelected(i);
+        st.extChoiceEnabled[i] = ExtensionsChoiceEnabled(i);
+        snprintf(st.extChoiceText[i], sizeof st.extChoiceText[i], "%s", sel >= 0 ? ExtensionsChoiceOption(i, sel) : "");
     }
     SelGetInfo(sel, doc, &st.info);
     return st;

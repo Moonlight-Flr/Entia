@@ -77,9 +77,12 @@ void UiDrawPanel(Rectangle r, Color fill, Color border, float radius)
     if (border.a > 0) DrawRectangleRoundedLinesEx(r, roundness, 8, 1.0f, border);
 }
 
-static const char *MENU_TABS[] = { "Archivo", "Inicio", "Opciones", "Ayuda" };
-#define MENU_TAB_COUNT 4
+static const char *MENU_TABS[] = { "Archivo", "Inicio", "Opciones", "Ayuda", "Extensiones" };
 #define MENU_FONT      16
+
+static int MENU_TAB_COUNT = 4;   // la de Extensiones, solo si hay alguna
+
+void UiSetExtensionsTab(bool shown) { MENU_TAB_COUNT = shown ? 5 : 4; }
 
 // Zona de cada pestaña del menú (texto con un poco de margen alrededor)
 static Rectangle MenuTabRect(Rectangle menu, int index)

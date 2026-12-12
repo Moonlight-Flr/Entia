@@ -44,6 +44,9 @@ Son proyectos aparte y no hacen falta para nada:
 - [Entia-Suspension](https://github.com/Moonlight-Flr/Entia-Suspension): un GIF tras un rato
   sin usar Entia, y una opción para que el ordenador no se suspenda.
 
+Sus botones salen en la pestaña **Extensiones**, un grupo por cada una (la pestaña solo aparece
+si hay alguna instalada).
+
 Para crear las tuyas: [docs/EXTENSIONES.md](docs/EXTENSIONES.md) y `src/entia_extension.h`.
 
 ## Compilar

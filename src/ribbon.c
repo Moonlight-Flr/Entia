@@ -41,7 +41,8 @@ typedef enum {
     KIND_SMALL,    // icono pequeño y nombre al lado (en columnas de varios)
     KIND_STEP,     // − / + (solo un signo)
     KIND_FIELD,    // campo numérico
-    KIND_ICON      // solo un icono pequeño (su nombre, en la ayuda)
+    KIND_ICON,     // solo un icono pequeño (su nombre, en la ayuda)
+    KIND_CHOICE    // desplegable: la opción elegida y una flecha
 } ItemKind;
 
 typedef struct {
@@ -117,6 +118,8 @@ static const ItemDef ITEMS[RB_COUNT] = {
     [RB_EXTNUM_MINUS_1] = { KIND_STEP, false, "−", "" }, [RB_EXTNUM_PLUS_1] = { KIND_STEP, false, "+", "" },
     [RB_EXTNUM_MINUS_2] = { KIND_STEP, false, "−", "" }, [RB_EXTNUM_PLUS_2] = { KIND_STEP, false, "+", "" },
     [RB_EXTNUM_MINUS_3] = { KIND_STEP, false, "−", "" }, [RB_EXTNUM_PLUS_3] = { KIND_STEP, false, "+", "" },
+    [RB_EXTCHOICE_0] = { KIND_CHOICE, false, "", "" }, [RB_EXTCHOICE_1] = { KIND_CHOICE, false, "", "" },
+    [RB_EXTCHOICE_2] = { KIND_CHOICE, false, "", "" }, [RB_EXTCHOICE_3] = { KIND_CHOICE, false, "", "" },
 };
 
 // ¿Está disponible el botón? ¿Está marcado?
@@ -185,14 +188,17 @@ static void ItemStatus(RibbonItem id, const RibbonState *st, bool *enabled, bool
         case RB_ABOUT:        *enabled = true; break;
         case RB_EXT_0: case RB_EXT_1: case RB_EXT_2: case RB_EXT_3:
         case RB_EXT_4: case RB_EXT_5: case RB_EXT_6: case RB_EXT_7:
-            *enabled = true;
-            *active  = st->extOn[id - RB_EXT_0];
+            *enabled = st->extToggleEnabled[id - RB_EXT_0];
+            *active  = *enabled && st->extOn[id - RB_EXT_0];
             break;
         case RB_EXTNUM_MINUS_0: case RB_EXTNUM_MINUS_1: case RB_EXTNUM_MINUS_2: case RB_EXTNUM_MINUS_3:
             *enabled = st->extNumCanDown[(id - RB_EXTNUM_MINUS_0) / 2];
             break;
         case RB_EXTNUM_PLUS_0: case RB_EXTNUM_PLUS_1: case RB_EXTNUM_PLUS_2: case RB_EXTNUM_PLUS_3:
             *enabled = st->extNumCanUp[(id - RB_EXTNUM_PLUS_0) / 2];
+            break;
+        case RB_EXTCHOICE_0: case RB_EXTCHOICE_1: case RB_EXTCHOICE_2: case RB_EXTCHOICE_3:
+            *enabled = st->extChoiceEnabled[id - RB_EXTCHOICE_0];
             break;
         default:              *enabled = false; break;
     }
@@ -220,6 +226,7 @@ typedef struct { Ribbon *r; float x, y; } LayoutPen;
 
 static bool IsExtension(RibbonItem id) { return id >= RB_EXT_0 && id <= RB_EXT_7; }
 static bool IsExtNumber(RibbonItem id) { return id >= RB_EXTNUM_MINUS_0 && id <= RB_EXTNUM_PLUS_3; }
+static bool IsExtChoice(RibbonItem id) { return id >= RB_EXTCHOICE_0 && id <= RB_EXTCHOICE_3; }
 
 static const char *LabelOf(const Ribbon *r, RibbonItem id)
 {
@@ -230,6 +237,7 @@ static const char *TooltipOf(const Ribbon *r, RibbonItem id)
 {
     if (IsExtension(id)) return r->extTooltips[id - RB_EXT_0];
     if (IsExtNumber(id)) return r->extNumTooltips[(id - RB_EXTNUM_MINUS_0) / 2];
+    if (IsExtChoice(id)) return r->extChoiceTooltips[id - RB_EXTCHOICE_0];
     return ITEMS[id].tooltip;
 }
 
@@ -247,6 +255,60 @@ static void ExtNumberBlock(LayoutPen *c, int i)
     r->extNumValue[i]                   = (Rectangle){ x + SMALL_BTN + 3.0f, y, valueW, 24.0f };
     r->rects[RB_EXTNUM_PLUS_0 + 2 * i]  = (Rectangle){ x + SMALL_BTN + 3.0f + valueW + 3.0f, y, SMALL_BTN, 24.0f };
     c->x += w + 6.0f;
+}
+
+// Desplegable de una extensión:   Nombre
+//                                 [Al azar   v]
+#define CHOICE_ARROW_W 20.0f
+
+static void ExtChoiceBlock(LayoutPen *c, int i, const char *const *options, int optionCount)
+{
+    Ribbon *r = c->r;
+    float boxW = 60.0f;
+    for (int k = 0; k < optionCount; k++)
+        boxW = fmaxf(boxW, MeasureUiText(options[k], LABEL_FONT) + 16.0f + CHOICE_ARROW_W);
+    float w = fmaxf(boxW, MeasureUiText(r->extChoiceLabels[i], LABEL_FONT) + 8.0f);
+    r->extChoiceLabel[i]           = (Rectangle){ c->x, c->y + 4.0f, w, 16.0f };
+    r->rects[RB_EXTCHOICE_0 + i]   = (Rectangle){ c->x + (w - boxW) / 2, c->y + 26.0f, boxW, 24.0f };
+    c->x += w + 6.0f;
+}
+
+// Nombre de una extensión, al principio de su grupo: en varias líneas si es largo (hasta 3)
+#define GROUP_NAME_MAX_W 86.0f
+
+static int WrapName(const char *name, char lines[3][64])
+{
+    int n = 0;
+    lines[0][0] = '\0';
+    const char *p = name;
+    while (*p != '\0' && n < 3) {
+        while (*p == ' ') p++;
+        const char *end = p;
+        while (*end != '\0' && *end != ' ') end++;
+        if (end == p) break;
+        char word[64];
+        snprintf(word, sizeof word, "%.*s", (int)(end - p), p);
+        char test[130];
+        snprintf(test, sizeof test, "%s%s%s", lines[n], lines[n][0] ? " " : "", word);
+        if (lines[n][0] != '\0' && MeasureUiText(test, LABEL_FONT) > GROUP_NAME_MAX_W) {
+            if (++n >= 3) break;
+            snprintf(lines[n], 64, "%s", word);
+        } else {
+            snprintf(lines[n], 64, "%.63s", test);
+        }
+        p = end;
+    }
+    return (n < 3 && lines[n][0] != '\0') ? n + 1 : n;
+}
+
+static void GroupName(LayoutPen *c, int g)
+{
+    char  lines[3][64];
+    int   n = WrapName(c->r->extGroupNames[g], lines);
+    float w = 0.0f;
+    for (int i = 0; i < n; i++) w = fmaxf(w, MeasureUiText(lines[i], LABEL_FONT));
+    c->r->extGroupName[g] = (Rectangle){ c->x, c->y, w + 4.0f, BTN_H };
+    c->x += w + 4.0f + 10.0f;
 }
 
 // Tamaño de la interfaz:   Tamaño de la interfaz
@@ -271,7 +333,7 @@ static void UiSizeBlock(LayoutPen *c)
 static void Separator(LayoutPen *c)
 {
     c->x += GROUP_GAP;
-    if (c->r->separatorCount < 12) c->r->separators[c->r->separatorCount++] = c->x;
+    if (c->r->separatorCount < 16) c->r->separators[c->r->separatorCount++] = c->x;
     c->x += GROUP_GAP;
 }
 
@@ -396,10 +458,17 @@ static float PlaceItems(Ribbon *r, Rectangle area, int tab)
         UiSizeBlock(&c);
         Separator(&c);
         SmallColumn(&c, (RibbonItem[]){ RB_GRID, RB_MAGNET, RB_SHRINK }, 3);
-        if (r->extCount > 0 || r->extNumCount > 0) {   // los de las extensiones, al final
-            Separator(&c);
-            for (int i = 0; i < r->extCount; i++) Big(&c, (RibbonItem)(RB_EXT_0 + i));
-            for (int i = 0; i < r->extNumCount; i++) ExtNumberBlock(&c, i);
+        return c.x;
+    }
+    if (tab == RIBBON_TAB_EXT) {   // un grupo por extensión: su nombre y sus controles
+        int t = 0, n = 0, ch = 0;
+        for (int g = 0; g < r->extGroupCount; g++) {
+            if (g > 0) Separator(&c);
+            GroupName(&c, g);
+            for (int k = 0; k < r->extGroupToggles[g] && t < r->extCount; k++) Big(&c, (RibbonItem)(RB_EXT_0 + t++));
+            for (int k = 0; k < r->extGroupChoices[g] && ch < r->extChoiceCount; k++, ch++)
+                ExtChoiceBlock(&c, ch, r->extChoiceOptions[ch], r->extChoiceOptionCount[ch]);
+            for (int k = 0; k < r->extGroupNumbers[g] && n < r->extNumCount; k++) ExtNumberBlock(&c, n++);
         }
         return c.x;
     }
@@ -514,6 +583,37 @@ void RibbonSetExtensionToggles(Ribbon *r, const char *const *labels, const char 
         r->extTooltips[i] = tooltips[i] ? tooltips[i] : "";
     }
     r->extCount = count;
+}
+
+void RibbonSetExtensionChoices(Ribbon *r, const char *const *labels, const char *const *tooltips, int count)
+{
+    if (count > RIBBON_EXTCHOICE_MAX) count = RIBBON_EXTCHOICE_MAX;
+    for (int i = 0; i < count; i++) {
+        r->extChoiceLabels[i]   = labels[i]   ? labels[i]   : "";
+        r->extChoiceTooltips[i] = tooltips[i] ? tooltips[i] : "";
+    }
+    r->extChoiceCount = count;
+}
+
+void RibbonSetExtensionChoiceOptions(Ribbon *r, int index, const char *const *options, int count)
+{
+    if (index < 0 || index >= RIBBON_EXTCHOICE_MAX) return;
+    if (count > RIBBON_CHOICE_OPTIONS_MAX) count = RIBBON_CHOICE_OPTIONS_MAX;
+    for (int k = 0; k < count; k++) r->extChoiceOptions[index][k] = options[k] ? options[k] : "";
+    r->extChoiceOptionCount[index] = count;
+}
+
+void RibbonSetExtensionGroups(Ribbon *r, const char *const *names, const int *toggles,
+                              const int *numbers, const int *choices, int count)
+{
+    if (count > RIBBON_EXTGROUP_MAX) count = RIBBON_EXTGROUP_MAX;
+    for (int g = 0; g < count; g++) {
+        r->extGroupNames[g]   = names[g] ? names[g] : "";
+        r->extGroupToggles[g] = toggles[g];
+        r->extGroupNumbers[g] = numbers[g];
+        r->extGroupChoices[g] = choices[g];
+    }
+    r->extGroupCount = count;
 }
 
 void RibbonSetExtensionNumbers(Ribbon *r, const char *const *labels, const char *const *tooltips, int count)
@@ -1098,6 +1198,22 @@ static void DrawField(const Ribbon *r, RibbonItem id, const RibbonState *st, boo
     }
 }
 
+// Caja de un desplegable: la opción elegida y una flecha hacia abajo (también la usa la lista
+// desplegada, para dibujar la caja como abierta)
+void RibbonDrawChoiceBox(Rectangle box, const char *text, bool enabled, bool hovered, bool open)
+{
+    Color fill = !enabled ? COL_PANEL : (hovered && !open ? COL_HOVER : COL_FIELD);
+    UiDrawPanel(box, fill, open ? COL_ACCENT : COL_PANEL_BORDER, 4.0f);
+    char shown[64];
+    UiEllipsize(text, LABEL_FONT, box.width - CHOICE_ARROW_W - 10.0f, shown, sizeof shown);
+    DrawUiText(shown, box.x + 8.0f, box.y + (box.height - LABEL_FONT) / 2, LABEL_FONT, enabled ? COL_TEXT : COL_DISABLED);
+    float cx = box.x + box.width - CHOICE_ARROW_W / 2 - 2.0f, cy = box.y + box.height / 2;
+    float d = open ? -1.0f : 1.0f;   // abierta: la flecha apunta hacia arriba
+    Color arrow = enabled ? COL_TEXT_MUTED : COL_DISABLED;
+    DrawLineEx((Vector2){ cx - 4.0f, cy - 2.0f * d }, (Vector2){ cx, cy + 2.0f * d }, 1.5f, arrow);
+    DrawLineEx((Vector2){ cx, cy + 2.0f * d }, (Vector2){ cx + 4.0f, cy - 2.0f * d }, 1.5f, arrow);
+}
+
 // Flechas de desplazamiento (encima de los botones que tapan)
 static void DrawScrollArrows(const Ribbon *r)
 {
@@ -1131,6 +1247,11 @@ void RibbonDraw(const Ribbon *r, const RibbonState *state)
         Color          col  = active ? COL_ACCENT : (enabled ? COL_TEXT : COL_DISABLED);
 
         if (d->kind == KIND_FIELD) { DrawField(r, (RibbonItem)id, state, enabled); continue; }
+        if (d->kind == KIND_CHOICE) {
+            RibbonDrawChoiceBox(rect, state->extChoiceText[id - RB_EXTCHOICE_0], enabled,
+                                CheckCollisionPointRec(mouse, rect), false);
+            continue;
+        }
 
         DrawButtonBack(rect, enabled, active, CheckCollisionPointRec(mouse, rect));
         switch (d->kind) {
@@ -1166,12 +1287,25 @@ void RibbonDraw(const Ribbon *r, const RibbonState *state)
         UiDrawPanel(r->uiSizeValue, COL_FIELD, COL_PANEL_BORDER, 4.0f);
         DrawCentered(state->uiSizeText, r->uiSizeValue, LABEL_FONT, state->uiAuto ? COL_TEXT_MUTED : COL_TEXT);
     }
-    if (r->tab == RIBBON_TAB_OPTIONS)
+    if (r->tab == RIBBON_TAB_EXT) {
         for (int i = 0; i < r->extNumCount; i++) {
-            DrawCentered(r->extNumLabels[i], r->extNumLabel[i], LABEL_FONT, COL_TEXT);
-            UiDrawPanel(r->extNumValue[i], COL_FIELD, COL_PANEL_BORDER, 4.0f);
-            DrawCentered(state->extNumText[i], r->extNumValue[i], LABEL_FONT, COL_TEXT);
+            Color text = state->extNumEnabled[i] ? COL_TEXT : COL_DISABLED;
+            DrawCentered(r->extNumLabels[i], r->extNumLabel[i], LABEL_FONT, text);
+            UiDrawPanel(r->extNumValue[i], state->extNumEnabled[i] ? COL_FIELD : COL_PANEL, COL_PANEL_BORDER, 4.0f);
+            DrawCentered(state->extNumText[i], r->extNumValue[i], LABEL_FONT, text);
         }
+        for (int i = 0; i < r->extChoiceCount; i++)
+            DrawCentered(r->extChoiceLabels[i], r->extChoiceLabel[i], LABEL_FONT,
+                         state->extChoiceEnabled[i] ? COL_TEXT : COL_DISABLED);
+        for (int g = 0; g < r->extGroupCount; g++) {   // nombre de cada extensión
+            char lines[3][64];
+            int  n = WrapName(r->extGroupNames[g], lines);
+            Rectangle box = r->extGroupName[g];
+            float y = box.y + (box.height - n * 15.0f) / 2;
+            for (int i = 0; i < n; i++)
+                DrawUiText(lines[i], box.x, y + i * 15.0f, LABEL_FONT, COL_TEXT_MUTED);
+        }
+    }
 
     DrawScrollArrows(r);
     UiEndScissor();

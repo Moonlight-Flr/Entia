@@ -136,8 +136,9 @@ static void LoadOne(const char *name, void *user)
         .freeImage  = HostFreeImage,
     };
     e->ext = entry(&e->host);
-    if (e->ext == NULL || e->ext->api != ENTIA_EXTENSION_API) {
-        Problem(name, e->ext == NULL ? "no ha podido arrancar" : "es para otra versión de Entia");
+    // (una de una versión anterior de la interfaz también vale; una más nueva, no)
+    if (e->ext == NULL || e->ext->api < 1 || e->ext->api > ENTIA_EXTENSION_API) {
+        Problem(name, e->ext == NULL ? "no ha podido arrancar" : "es para una versión más nueva de Entia");
         if (e->ext != NULL && e->ext->shutdown != NULL) e->ext->shutdown();
         PlatformLibraryClose(e->library);
         return;
@@ -176,7 +177,7 @@ static void PrepareFolder(void)
           "            ...\n"
           "\n"
           "Para instalar una: con Entia cerrado, copia aquí su carpeta y abre Entia. Sus botones\n"
-          "aparecen al final de la pestaña Opciones, y la extensión se lista en Ayuda > Acerca de.\n"
+          "aparecen en la pestaña Extensiones, y la extensión se lista en Ayuda > Acerca de.\n"
           "\n"
           "Para quitarla: con Entia cerrado, borra su carpeta.\n"
           "\n"
@@ -209,15 +210,39 @@ void ExtensionsUnload(void)
 int                   ExtensionsCount(void)    { return count; }
 const EntiaExtension *ExtensionsGet(int index) { return (index >= 0 && index < count) ? loaded[index].ext : NULL; }
 
+// ---------- Lo que tiene cada una ----------
+
+static int Clamp(int n, int max) { return n < 0 ? 0 : (n > max ? max : n); }
+
+static int TogglesOf(const Loaded *e) { return e->ext->toggles != NULL ? Clamp(e->ext->toggleCount, ENTIA_MAX_TOGGLES) : 0; }
+static int NumbersOf(const Loaded *e) { return e->ext->numbers != NULL ? Clamp(e->ext->numberCount, ENTIA_MAX_NUMBERS) : 0; }
+static int ChoicesOf(const Loaded *e)   // (los desplegables son de la versión 2)
+{
+    if (e->ext->api < 2 || e->ext->choices == NULL) return 0;
+    int n = Clamp(e->ext->choiceCount, ENTIA_MAX_CHOICES);
+    for (int k = 0; k < n; k++) {   // uno con opciones de menos o de más no se usa (ni los que siguen)
+        const EntiaChoice *c = &e->ext->choices[k];
+        if (c->options == NULL || c->optionCount < 2 || c->optionCount > ENTIA_MAX_OPTIONS) return k;
+    }
+    return n;
+}
+
+const char *ExtensionsName(int index)
+{
+    return (index >= 0 && index < count && loaded[index].ext->name != NULL) ? loaded[index].ext->name : "";
+}
+int ExtensionsToggleCountOf(int index) { return (index >= 0 && index < count) ? TogglesOf(&loaded[index]) : 0; }
+int ExtensionsNumberCountOf(int index) { return (index >= 0 && index < count) ? NumbersOf(&loaded[index]) : 0; }
+int ExtensionsChoiceCountOf(int index) { return (index >= 0 && index < count) ? ChoicesOf(&loaded[index]) : 0; }
+
 // ---------- Interruptores ----------
 
 // El interruptor 'index' (contando los de todas) → extensión y su número dentro de ella
 static bool FindToggle(int index, Loaded **owner, int *local)
 {
     for (int i = 0; i < count; i++) {
-        int n = loaded[i].ext->toggles != NULL ? loaded[i].ext->toggleCount : 0;
-        if (n > ENTIA_MAX_TOGGLES) n = ENTIA_MAX_TOGGLES;
-        if (index < n) { *owner = &loaded[i]; *local = index; return true; }
+        int n = TogglesOf(&loaded[i]);
+        if (index >= 0 && index < n) { *owner = &loaded[i]; *local = index; return true; }
         index -= n;
     }
     return false;
@@ -226,10 +251,7 @@ static bool FindToggle(int index, Loaded **owner, int *local)
 int ExtensionsToggleCount(void)
 {
     int total = 0;
-    for (int i = 0; i < count; i++) {
-        int n = loaded[i].ext->toggles != NULL ? loaded[i].ext->toggleCount : 0;
-        total += (n > ENTIA_MAX_TOGGLES) ? ENTIA_MAX_TOGGLES : (n < 0 ? 0 : n);
-    }
+    for (int i = 0; i < count; i++) total += TogglesOf(&loaded[i]);
     return total;
 }
 
@@ -245,6 +267,17 @@ const char *ExtensionsToggleTooltip(int index)
     return FindToggle(index, &o, &k) ? o->ext->toggles[k].tooltip : "";
 }
 
+static bool Enabled(const Loaded *o, int kind, int local)
+{
+    return o->ext->api < 2 || o->ext->isEnabled == NULL || o->ext->isEnabled(kind, local) != 0;
+}
+
+bool ExtensionsToggleEnabled(int index)
+{
+    Loaded *o; int k;
+    return FindToggle(index, &o, &k) && Enabled(o, ENTIA_CONTROL_TOGGLE, k);
+}
+
 bool ExtensionsToggleOn(int index)
 {
     Loaded *o; int k;
@@ -254,7 +287,7 @@ bool ExtensionsToggleOn(int index)
 void ExtensionsToggleFlip(int index)
 {
     Loaded *o; int k;
-    if (!FindToggle(index, &o, &k)) return;
+    if (!FindToggle(index, &o, &k) || !Enabled(o, ENTIA_CONTROL_TOGGLE, k)) return;
     o->ext->toggles[k].on = !o->ext->toggles[k].on;
     if (o->ext->onToggle != NULL) o->ext->onToggle(k);
 }
@@ -264,10 +297,8 @@ void ExtensionsToggleFlip(int index)
 static bool FindNumber(int index, Loaded **owner, int *local)
 {
     for (int i = 0; i < count; i++) {
-        int n = loaded[i].ext->numbers != NULL ? loaded[i].ext->numberCount : 0;
-        if (n > ENTIA_MAX_NUMBERS) n = ENTIA_MAX_NUMBERS;
-        if (n < 0) n = 0;
-        if (index < n) { *owner = &loaded[i]; *local = index; return true; }
+        int n = NumbersOf(&loaded[i]);
+        if (index >= 0 && index < n) { *owner = &loaded[i]; *local = index; return true; }
         index -= n;
     }
     return false;
@@ -276,10 +307,7 @@ static bool FindNumber(int index, Loaded **owner, int *local)
 int ExtensionsNumberCount(void)
 {
     int total = 0;
-    for (int i = 0; i < count; i++) {
-        int n = loaded[i].ext->numbers != NULL ? loaded[i].ext->numberCount : 0;
-        total += (n > ENTIA_MAX_NUMBERS) ? ENTIA_MAX_NUMBERS : (n < 0 ? 0 : n);
-    }
+    for (int i = 0; i < count; i++) total += NumbersOf(&loaded[i]);
     return total;
 }
 
@@ -303,10 +331,16 @@ void ExtensionsNumberText(int index, char *out, int size)
     snprintf(out, (size_t)size, "%d%s", n->value, n->suffix ? n->suffix : "");
 }
 
+bool ExtensionsNumberEnabled(int index)
+{
+    Loaded *o; int k;
+    return FindNumber(index, &o, &k) && Enabled(o, ENTIA_CONTROL_NUMBER, k);
+}
+
 bool ExtensionsNumberCanStep(int index, int direction)
 {
     Loaded *o; int k;
-    if (!FindNumber(index, &o, &k)) return false;
+    if (!FindNumber(index, &o, &k) || !Enabled(o, ENTIA_CONTROL_NUMBER, k)) return false;
     const EntiaNumber *n = &o->ext->numbers[k];
     return direction < 0 ? n->value > n->min : n->value < n->max;
 }
@@ -314,7 +348,7 @@ bool ExtensionsNumberCanStep(int index, int direction)
 void ExtensionsNumberStep(int index, int direction)
 {
     Loaded *o; int k;
-    if (!FindNumber(index, &o, &k)) return;
+    if (!FindNumber(index, &o, &k) || !Enabled(o, ENTIA_CONTROL_NUMBER, k)) return;
     EntiaNumber *n = &o->ext->numbers[k];
     int step = n->step > 0 ? n->step : 1;
     int v    = n->value + (direction < 0 ? -step : step);
@@ -323,6 +357,75 @@ void ExtensionsNumberStep(int index, int direction)
     if (v == n->value) return;
     n->value = v;
     if (o->ext->onNumber != NULL) o->ext->onNumber(k);
+}
+
+// ---------- Desplegables ----------
+
+static bool FindChoice(int index, Loaded **owner, int *local)
+{
+    for (int i = 0; i < count; i++) {
+        int n = ChoicesOf(&loaded[i]);
+        if (index >= 0 && index < n) { *owner = &loaded[i]; *local = index; return true; }
+        index -= n;
+    }
+    return false;
+}
+
+int ExtensionsChoiceCount(void)
+{
+    int total = 0;
+    for (int i = 0; i < count; i++) total += ChoicesOf(&loaded[i]);
+    return total;
+}
+
+const char *ExtensionsChoiceLabel(int index)
+{
+    Loaded *o; int k;
+    return FindChoice(index, &o, &k) && o->ext->choices[k].label ? o->ext->choices[k].label : "";
+}
+
+const char *ExtensionsChoiceTooltip(int index)
+{
+    Loaded *o; int k;
+    return FindChoice(index, &o, &k) && o->ext->choices[k].tooltip ? o->ext->choices[k].tooltip : "";
+}
+
+int ExtensionsChoiceOptionCount(int index)
+{
+    Loaded *o; int k;
+    return FindChoice(index, &o, &k) ? o->ext->choices[k].optionCount : 0;
+}
+
+const char *ExtensionsChoiceOption(int index, int option)
+{
+    Loaded *o; int k;
+    if (!FindChoice(index, &o, &k) || option < 0 || option >= o->ext->choices[k].optionCount) return "";
+    const char *text = o->ext->choices[k].options[option];
+    return text != NULL ? text : "";
+}
+
+bool ExtensionsChoiceEnabled(int index)
+{
+    Loaded *o; int k;
+    return FindChoice(index, &o, &k) && Enabled(o, ENTIA_CONTROL_CHOICE, k);
+}
+
+int ExtensionsChoiceSelected(int index)
+{
+    Loaded *o; int k;
+    if (!FindChoice(index, &o, &k)) return -1;
+    int sel = o->ext->choices[k].selected;
+    return (sel >= 0 && sel < o->ext->choices[k].optionCount) ? sel : -1;
+}
+
+bool ExtensionsChoiceTry(int index, int option)
+{
+    Loaded *o; int k;
+    if (!FindChoice(index, &o, &k) || option < 0 || option >= o->ext->choices[k].optionCount) return false;
+    if (!Enabled(o, ENTIA_CONTROL_CHOICE, k)) return false;
+    if (o->ext->onChoice != NULL && !o->ext->onChoice(k, option)) return false;   // la rechaza
+    o->ext->choices[k].selected = option;
+    return true;
 }
 
 // ---------- Cada fotograma ----------

@@ -24,6 +24,7 @@ void         UiDrawTopBar(Rectangle menu, Rectangle ribbon, int activeTab);
 
 // Pestaña del menú bajo el punto (0 Archivo, 1 Inicio, 2 Opciones, 3 Ayuda) o -1
 int          UiMenuTabAt(Rectangle menu, Vector2 point);
+void         UiSetExtensionsTab(bool shown);   // pestaña "Extensiones" (solo si hay alguna)
 void         UiDrawLeftPanel(Rectangle r);
 void         UiDrawCanvasArea(Rectangle canvas);   // fondo del lienzo
 ZoomControls UiStatusZoomControls(Rectangle statusBar);
